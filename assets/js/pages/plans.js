@@ -17,11 +17,11 @@ Kit.crud({
             return parts.length ? '<div class="md-cell-v small d-flex flex-column">' + parts.map(function (x) { return "<span>" + Kit.esc(x) + "</span>"; }).join("") + "</div>" : '<span class="text-muted">Not set</span>';
         } },
         { data: "branch_count", title: "Branches on plan", orderable: false },
-        { data: "user_count", title: "Admins", orderable: false },
-        { data: null, title: "", orderable: false, className: "text-end", render: function (d, t, r) {
-            return t === "display" ? '<a class="btn btn-tone tone-violet btn-sm" href="permissions.php?role=' + encodeURIComponent(r.ref) + '"><i data-lucide="key-round" class="me-1"></i>Permissions</a>' : "";
-        } }
+        { data: "user_count", title: "Admins", orderable: false }
     ],
+    rowActions: function (r) {
+        return '<a class="btn btn-tone tone-violet btn-icon" href="permissions.php?role=' + encodeURIComponent(r.ref) + '" title="Permissions" aria-label="Permissions"><i data-lucide="key-round"></i></a>';
+    },
     filters: [Kit.STATUS_FILTER],
     form: {
         size: "md",

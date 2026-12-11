@@ -123,14 +123,14 @@
                 if (t !== "display") return "";
                 var html = "";
                 if (canView && has(allowed, A.VIEW)) {
-                    html += '<button type="button" class="btn btn-tone tone-blue btn-icon" data-view="' + Kit.esc(r.ref) + '" title="View" aria-label="View"><i data-lucide="eye"></i><span class="btn-label">View</span></button>';
+                    html += '<button type="button" class="btn btn-tone tone-blue btn-icon" data-view="' + Kit.esc(r.ref) + '" title="View" aria-label="View"><i data-lucide="eye"></i></button>';
                 }
                 if (cfg.form && cfg.editable !== false && has(allowed, A.UPDATE) && !(cfg.lockEdit && cfg.lockEdit(r))) {
-                    html += '<button type="button" class="btn btn-tone tone-amber btn-icon" data-edit="' + Kit.esc(r.ref) + '" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i><span class="btn-label">Edit</span></button>';
+                    html += '<button type="button" class="btn btn-tone tone-amber btn-icon" data-edit="' + Kit.esc(r.ref) + '" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button>';
                 }
                 if (cfg.deletable && has(allowed, A.DELETE) && !(cfg.lockDelete && cfg.lockDelete(r))) {
                     var lbl = cfg.deleteLabel ? cfg.deleteLabel(r) : r[cols[0].data];
-                    html += '<button type="button" class="btn btn-tone tone-red btn-icon" data-delete="' + Kit.esc(r.ref) + '" data-delete-label="' + Kit.esc(lbl == null ? "" : lbl) + '" title="Delete" aria-label="Delete"><i data-lucide="trash-2"></i><span class="btn-label">Delete</span></button>';
+                    html += '<button type="button" class="btn btn-tone tone-red btn-icon" data-delete="' + Kit.esc(r.ref) + '" data-delete-label="' + Kit.esc(lbl == null ? "" : lbl) + '" title="Delete" aria-label="Delete"><i data-lucide="trash-2"></i></button>';
                 }
                 html += cfg.rowActions ? cfg.rowActions(r, allowed) : "";
                 return html ? '<div class="md-row-actions">' + html + '</div>' : "";

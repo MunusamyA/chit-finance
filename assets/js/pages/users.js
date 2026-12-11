@@ -35,7 +35,7 @@ Kit.session.then(function (me) {
         extra: function () { return platform ? picked : {}; },
         lockStatus: function (r) { return r.username === me.user.username; },
         deletable: true,   /* only logins never used; a used login is switched off */
-        lockDelete: function (r) { return r.username === me.user.username || !!r.last_login_at; },
+        lockDelete: function (r) { return r.username === me.user.username; },   /* never yourself */
         deleteLabel: function (r) { return r.name + " (" + r.username + ")"; },
         columns: [
             { data: "name", title: "Name", render: function (d, t, r) { return t === "display" ? Kit.two(d, "@" + r.username) : d; } },

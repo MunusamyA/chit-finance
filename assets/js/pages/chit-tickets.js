@@ -16,7 +16,6 @@ Kit.session.then(function (me) {
         editable: !platform,
         lockStatus: function (r) { return platform || r.group_state !== "forming"; },
         deletable: !platform,   /* while the group is Forming */
-        lockDelete: function (r) { return r.group_state !== "forming"; },
         deleteLabel: function (r) { return "ticket #" + r.ticket_no + " of " + r.member_name + " in " + r.group_code; },
         viewFields: [
             { label: "Group", value: function (r) { return r.group_code + " · " + r.group_name; } },
