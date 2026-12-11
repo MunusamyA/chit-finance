@@ -499,6 +499,11 @@ function kit_menu_definitions(): array
         ['parent' => 'platform', 'name' => 'Sidebar Menus', 'path' => 'menus.php', 'icon' => 'panel-left', 'actions' => '1,2,3,27,28,54', 'sort' => 8, 'platform_only' => true],
         ['parent' => 'platform', 'name' => 'Action Master', 'path' => 'actions.php', 'icon' => 'list-checks', 'actions' => '1,2,3,27,28', 'sort' => 9, 'platform_only' => true],
 
+        ['parent' => null, 'name' => 'Chit Fund', 'path' => 'chit', 'icon' => 'hand-coins', 'actions' => '1', 'sort' => 10],
+        ['parent' => 'chit', 'name' => 'Members', 'path' => 'chit-members.php', 'icon' => 'users-round', 'actions' => $list, 'sort' => 11],
+        ['parent' => 'chit', 'name' => 'Chit Groups', 'path' => 'chit-groups.php', 'icon' => 'layers', 'actions' => $list, 'sort' => 12],
+        ['parent' => 'chit', 'name' => 'Enrolments', 'path' => 'chit-tickets.php', 'icon' => 'ticket', 'actions' => $list, 'sort' => 13],
+
         ['parent' => null, 'name' => 'Masters', 'path' => 'masters.php', 'icon' => 'database', 'actions' => $list, 'sort' => 20],
 
         ['parent' => null, 'name' => 'Administration', 'path' => 'administration', 'icon' => 'settings', 'actions' => '1', 'sort' => 90],
@@ -519,6 +524,7 @@ function kit_plan_definitions(): array
     return [
         'Basic' => [
             'index.php' => '1', 'masters.php' => '1,2,3,27,28', 'administration' => '1',
+            'chit' => '1', 'chit-members.php' => '1,2,3,6,7,8,9,27,28', 'chit-groups.php' => '1,2,3,6,7,8,9,27,28', 'chit-tickets.php' => '1,2,3,6,7,8,9,27,28',
             'branches.php' => '1,3', 'users.php' => '1,2,3,27,28', 'roles.php' => '1,2,3,27,28',
             'permissions.php' => '1,53', 'settings.php' => '1,47,51', 'subscriptions.php' => '1',
         ],

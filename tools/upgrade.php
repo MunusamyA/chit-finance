@@ -1,0 +1,50 @@
+<?php
+declare(strict_types=1);
+/*
+ * Bring an EXISTING database up to date after pulling new code. Run from the project folder:
+ *     php tools/upgrade.php
+ *
+ *  1. Creates any table from database/schema.sql that is missing (every table there is
+ *     "CREATE TABLE IF NOT EXISTS", so tables you already have — and their data — are not touched).
+ *  2. Adds any new sidebar menus and gives them to the Basic / Medium / Premium plans.
+ *
+ * Safe to run any number of times. New install? Just import database/schema.sql instead.
+ * Staff roles do not get new menus automatically: tick them in Administration → Permissions.
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require dirname(__DIR__) . '/include/bootstrap.php';
+header_remove();
+
+$pdo = db();
+$sql = (string) file_get_contents(dirname(__DIR__) . '/database/schema.sql');
+$lines = array_filter(explode("\n", $sql), function ($line) { return strpos(ltrim($line), '--') !== 0; });
+$statements = preg_split('/;\s*(?:--[^\n]*)?\n/', implode("\n", $lines) . "\n");
+
+$created = 0;
+foreach ($statements as $statement) {
+    $statement = trim($statement);
+    if ($statement === '') {
+        continue;
+    }
+    if (!preg_match('/^(CREATE TABLE IF NOT EXISTS|SET )/i', $statement)) {
+        echo "  ! skipped (not a safe statement): " . substr($statement, 0, 60) . PHP_EOL;
+        continue;
+    }
+    if (preg_match('/^CREATE TABLE IF NOT EXISTS\s+`?(\w+)`?/i', $statement, $m)) {
+        $exists = $pdo->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t');
+        $exists->execute([':t' => $m[1]]);
+        if ($exists->fetchColumn()) {
+            continue;
+        }
+        $pdo->exec($statement);
+        $created++;
+        echo "  ✓ created table {$m[1]}" . PHP_EOL;
+        continue;
+    }
+    $pdo->exec($statement);
+}
+echo $created ? "  {$created} new table(s)." . PHP_EOL : "  ✓ all tables already exist" . PHP_EOL;
+
+ensure_system_configuration();
+echo "  ✓ menus and plan permissions are up to date" . PHP_EOL;
+echo "Done. Sign out and sign in again to see new menus." . PHP_EOL;

@@ -14,6 +14,22 @@ roles × menus × actions, plans), cleaned up so every new project starts from h
 Before going live: `APP_ENV=production`, `APP_DEBUG=0`, `ALLOWED_ORIGINS=` your domain (empty = same site only).
 Never upload `.env` publicly or reuse keys between projects. Changing `APP_ENCRYPTION_KEY` later makes saved SMTP passwords unreadable.
 
+## Chit fund modules
+Sidebar **Chit Fund** → **Members**, **Chit Groups**, **Enrolments** (tables `chit_members`, `chit_groups`, `chit_tickets`; helpers in `include/chit.php`).
+
+| Screen | What it does | Rules |
+|---|---|---|
+| Members | People who join chits (KYC, nominee). Code `MEM0001`. | Shared by every branch. One member per mobile number. Cannot be switched off while holding tickets in an open group. |
+| Chit Groups | Chit value, tickets, how often members pay (daily/weekly/fortnightly/monthly), number of installments, one draw every N weeks/months, winners per draw, winner method (auction / tender / draw / auction + draw), commission %, bid cap, dividend mode, late fee. Code `CG001` or your own. | **draws × winners per draw = tickets.** Installment = chit value ÷ installments. A group can start (Forming → Running) only when every ticket is filled; after that its money structure is locked. |
+| Enrolments | Put a member in a group — one or several tickets, chosen seat or next free seat. | Join / remove only while the group is Forming. Changing the member on a ticket = substitution. |
+
+Staff (business roles) see their own branch's groups; branch admins see every branch. Platform logins can only view chit data.
+Next: auctions/draws, collections & receipts, dividend, payouts, reports.
+
+## Updating an existing database
+After pulling new code, run `php tools/upgrade.php` from the project folder. It creates missing tables and adds new menus to the plans
+(your data is not touched; safe to run again). Then tick the new menus for staff roles in *Administration → Permissions*.
+
 ## Who sees what
 | Role type | Who | Sees |
 |---|---|---|

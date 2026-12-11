@@ -275,4 +275,93 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   KEY ix_audit_user (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- =====================================================================
+-- Chit fund tables
+--   chit_members : people who join chits. Shared by every branch of the business
+--                  (branch_id = branch that registered them; business = branches.company_id)
+--   chit_groups  : one chit group, run by one branch
+--   chit_tickets : a member's seat in a group (one member can hold several tickets)
+-- Money columns are DECIMAL(14,2) — never FLOAT for money.
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS chit_members (
+  id               INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  branch_id        INT UNSIGNED NOT NULL COMMENT 'branch that registered the member; shared by the whole business',
+  member_code      VARCHAR(30)  NOT NULL,
+  name             VARCHAR(120) NOT NULL,
+  guardian_name    VARCHAR(120) NULL COMMENT 'father / husband name',
+  mobile           VARCHAR(15)  NOT NULL,
+  alt_mobile       VARCHAR(15)  NULL,
+  email            VARCHAR(150) NULL,
+  date_of_birth    DATE         NULL,
+  occupation       VARCHAR(100) NULL,
+  address          VARCHAR(255) NULL,
+  city             VARCHAR(80)  NULL,
+  pincode          VARCHAR(6)   NULL,
+  id_proof_type    VARCHAR(30)  NULL COMMENT 'Aadhaar / PAN / Voter ID / Driving licence / Ration card',
+  id_proof_number  VARCHAR(30)  NULL,
+  nominee_name     VARCHAR(120) NULL,
+  nominee_relation VARCHAR(40)  NULL,
+  nominee_mobile   VARCHAR(15)  NULL,
+  notes            VARCHAR(255) NULL,
+  status           TINYINT(1)   NOT NULL DEFAULT 1,
+  created_by       INT UNSIGNED NULL,
+  created_at       DATETIME     NOT NULL,
+  updated_at       DATETIME     NOT NULL,
+  PRIMARY KEY (id),
+  KEY ix_member_branch (branch_id, status),
+  KEY ix_member_code (member_code),
+  KEY ix_member_mobile (mobile)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chit_groups (
+  id                     INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+  branch_id              INT UNSIGNED  NOT NULL COMMENT 'branch that runs the group',
+  group_code             VARCHAR(30)   NOT NULL,
+  group_name             VARCHAR(120)  NOT NULL,
+  registration_no        VARCHAR(60)   NULL COMMENT 'registrar / PSO number, if registered',
+  chit_value             DECIMAL(14,2) NOT NULL COMMENT 'full prize amount, e.g. 100000.00',
+  total_tickets          SMALLINT UNSIGNED NOT NULL COMMENT 'seats in the group = how many prizes are given in total',
+  collection_frequency   VARCHAR(12)   NOT NULL DEFAULT 'monthly' COMMENT 'daily | weekly | fortnightly | monthly',
+  installment_count      SMALLINT UNSIGNED NOT NULL COMMENT 'how many times each ticket pays',
+  installment_amount     DECIMAL(14,2) NOT NULL COMMENT 'full due per installment before dividend = chit_value / installment_count',
+  draw_every             TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'one draw every N of draw_unit',
+  draw_unit              VARCHAR(8)    NOT NULL DEFAULT 'month' COMMENT 'week | month',
+  draw_count             SMALLINT UNSIGNED NOT NULL COMMENT 'number of draws in the life of the group',
+  winners_per_draw       TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  selection_method       VARCHAR(20)   NOT NULL DEFAULT 'auction' COMMENT 'auction | tender | draw | auction_draw (auction, draw when no bids)',
+  max_discount_percent   DECIMAL(5,2)  NULL COMMENT 'highest discount a bid may offer (auction/tender); NULL = no cap',
+  commission_percent     DECIMAL(5,2)  NOT NULL DEFAULT 5.00 COMMENT 'foreman commission on chit value',
+  company_first_prize    TINYINT(1)    NOT NULL DEFAULT 1 COMMENT '1 = company/foreman takes the first prize without auction',
+  dividend_mode          VARCHAR(20)   NOT NULL DEFAULT 'reduce_next_due' COMMENT 'reduce_next_due | pay_cash',
+  late_fee_type          VARCHAR(10)   NOT NULL DEFAULT 'none' COMMENT 'none | flat | percent',
+  late_fee_value         DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  grace_days             TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  start_date             DATE          NOT NULL COMMENT 'first installment date',
+  group_state            VARCHAR(10)   NOT NULL DEFAULT 'forming' COMMENT 'forming | running | closed',
+  notes                  VARCHAR(255)  NULL,
+  status                 TINYINT(1)    NOT NULL DEFAULT 1,
+  created_by             INT UNSIGNED  NULL,
+  created_at             DATETIME      NOT NULL,
+  updated_at             DATETIME      NOT NULL,
+  PRIMARY KEY (id),
+  KEY ix_group_branch (branch_id, status),
+  KEY ix_group_code (group_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chit_tickets (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  group_id    INT UNSIGNED NOT NULL,
+  member_id   INT UNSIGNED NOT NULL,
+  ticket_no   SMALLINT UNSIGNED NOT NULL COMMENT '1..total_tickets inside the group',
+  joined_on   DATE         NOT NULL,
+  notes       VARCHAR(255) NULL,
+  status      TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '0 = removed from the group (seat is free again)',
+  created_by  INT UNSIGNED NULL,
+  created_at  DATETIME     NOT NULL,
+  updated_at  DATETIME     NOT NULL,
+  PRIMARY KEY (id),
+  KEY ix_ticket_no (group_id, ticket_no, status),   -- "one active ticket per seat" is checked in api/chit-tickets.php
+  KEY ix_ticket_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

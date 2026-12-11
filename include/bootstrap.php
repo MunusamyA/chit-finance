@@ -73,6 +73,7 @@ require_once APP_ROOT . '/include/tenant.php';
 require_once APP_ROOT . '/include/crud.php';
 require_once APP_ROOT . '/include/masters-config.php';
 require_once APP_ROOT . '/include/subscription.php';
+require_once APP_ROOT . '/include/chit.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Headers: Authorization, Content-Type, X-Requested-With');
