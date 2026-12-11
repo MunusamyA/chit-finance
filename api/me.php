@@ -28,7 +28,7 @@ json_success('Session loaded.', [
     'app' => [
         /* own name → business name → platform name → .env */
         'name' => ($branchId !== null ? (string) app_setting_exact('app_name', $branchId) : '')
-            ?: ($user['company_name'] ?: ((string) app_setting('app_name', '', null) ?: (string) env_value('APP_NAME', 'Starter Kit'))),
+            ?: ($user['company_name'] ?: ((string) app_setting('app_name', '', null) ?: (string) env_value('APP_NAME', 'Chit Finance'))),
         'subtitle' => $user['branch_name'] ?: (string) env_value('APP_SUBTITLE', 'Platform'),
         'logo' => general_logo_url($branchId),
         'footer' => [

@@ -11,7 +11,7 @@ declare(strict_types=1);
  * Safe to run twice: every step checks first and skips what is already done.
  * Records that belonged to a business go to that business's Head Office (first branch)
  * and stay shared by every branch of the business.
- * Take a backup first:  mysqldump -u root starter_kit > starter_kit_backup.sql
+ * Take a backup first:  mysqldump -u root chit_finance > chit_finance_backup.sql
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require dirname(__DIR__) . '/include/bootstrap.php';

@@ -1,14 +1,14 @@
-# PHP Starter Kit — multi-business, roles, plans, settings
+# Chit Finance — chit fund management (built on the PHP starter kit: multi-business, roles, plans, settings)
 
 The same design as the distributor app (token login, platform owner → businesses → branches → users,
 roles × menus × actions, plans), cleaned up so every new project starts from here.
 
 ## Install (XAMPP / any PHP 7.4+ with MySQL 5.7+ or MariaDB 10.3+)
-1. Copy the folder to `htdocs/your-project`.
+1. Copy the folder to `htdocs/chit-finance`.
 2. Create an empty database, then import `database/schema.sql` (phpMyAdmin → Import).
 3. Copy `.env.example` to `.env` and fill `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`.
 4. Generate keys: `php tools/keys.php` → paste the three lines into `.env`.
-5. Open `http://localhost/your-project/platform-register.php` once → create the Platform Owner.
+5. Open `http://localhost/chit-finance/platform-register.php` once → create the Platform Owner.
 6. Sign in at `login.php`. Add a business (it creates its Head Office branch, plan and admin login).
 
 Before going live: `APP_ENV=production`, `APP_DEBUG=0`, `ALLOWED_ORIGINS=` your domain (empty = same site only).

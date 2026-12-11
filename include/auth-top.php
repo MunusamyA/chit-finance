@@ -2,8 +2,8 @@
 /* Shell for the two pages used before sign-in (login, first-time platform registration). */
 require_once __DIR__ . '/environment.php';
 load_environment_file(APP_ROOT . '/.env');
-$appName = (string) env_value('APP_NAME', 'Starter Kit');
-$appKey = preg_replace('/[^a-z0-9]+/', '_', strtolower((string) env_value('APP_SHORT_NAME', 'kit')));
+$appName = (string) env_value('APP_NAME', 'Chit Finance');
+$appKey = preg_replace('/[^a-z0-9]+/', '_', strtolower((string) env_value('APP_SHORT_NAME', 'cf')));
 $h = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
 $v = function (string $file) { return 'assets/' . $file . '?v=' . @filemtime(APP_ROOT . '/assets/' . $file); };
 ?><!DOCTYPE html>

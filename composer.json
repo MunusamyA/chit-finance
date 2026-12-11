@@ -1,6 +1,6 @@
 {
-    "name": "starter/php-erp-starter-kit",
-    "description": "Reusable PHP ERP starter kit with multi-company scope, numeric permissions, replaceable theme, stateless security and encrypted SMTP configuration",
+    "name": "munusamya/chit-finance",
+    "description": "Chit fund management system, built on the PHP starter kit with multi-company scope, numeric permissions, replaceable theme, stateless security and encrypted SMTP configuration",
     "type": "project",
     "require": {
         "php": ">=7.2",

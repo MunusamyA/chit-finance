@@ -1,5 +1,5 @@
 -- =====================================================================
--- Starter kit — core schema (MySQL 5.7+ / MariaDB 10.3+)
+-- Chit Finance — core schema (MySQL 5.7+ / MariaDB 10.3+), based on the PHP starter kit
 -- Same design as the distributor app:
 --   roles.role_type  1 = plan (Basic/Medium/Premium)  2 = platform  3 = business role
 --   permissions      = menu.available_action_ids ∩ role actions (∩ branch plan for type 3)
