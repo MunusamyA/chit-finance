@@ -8,6 +8,14 @@
  *   ChitQuick.selectMembers({ groupRef, onDone: fn() })
  *       Search members, pick them for a group, set how many tickets each takes.
  *       Not in the list? The search offers "+ Add … as new member" (name + mobile, inline).
+ *
+ *   ChitQuick.collect({ memberRef, groupRef, ticketRef, onDone })
+ *       Quick collection: choose group (or All) and member, see the overall line and every open
+ *       due (tick what is paid), amount, mode, date → receipt. Opened from Members, Enrolments,
+ *       Chit Groups and Collections with whatever is already known.
+ *   ChitQuick.showReceipt(ref)   — receipt popup with Print.
+ *   ChitQuick.enterPrize({ groupRef, onDone })  — one draw: winner(s) + discount, live dividend.
+ *   ChitQuick.payPrize({ ref, onDone })          — pay a prize, optionally taking overdue dues off.
  */
 (function (window, document) {
     "use strict";
@@ -253,5 +261,291 @@
         }).catch(function (err) { Kit.toastError(err); });
     }
 
-    window.ChitQuick = { addMembers: addMembers, selectMembers: selectMembers };
+
+    /* ================= shared bits ================= */
+    function money(n) { return Kit.money(n); }
+    function num(v) { return Number(String(v == null ? "" : v).replace(/,/g, "")) || 0; }
+    function selectHtml(id, placeholder, items, value, withAll) {
+        return '<select id="' + id + '" data-placeholder="' + esc(placeholder) + '"><option value=""></option>' +
+            (withAll ? '<option value="__all"' + (value ? "" : " selected") + '>' + esc(withAll) + '</option>' : "") +
+            items.map(function (o) { return '<option value="' + esc(o.value) + '"' + (o.value === value ? " selected" : "") + '>' + esc(o.label) + '</option>'; }).join("") + '</select>';
+    }
+    function todayIso() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+
+    /* ================= 3. Quick collection ================= */
+    function collect(opts) {
+        opts = opts || {};
+        var state = { member: opts.memberRef || "", group: opts.groupRef || "", ticket: opts.ticketRef || "" };
+        var ui = openBox("Quick collection", "xl", '<div data-qc>Loading…</div>', "Save & receipt");
+        ui.sub.textContent = "Choose the group and member, tick what is being paid.";
+        var root = ui.box.querySelector("[data-qc]");
+        var amountTouched = false, data = null;
+
+        function load() {
+            var q = "api/chit-collections.php?quick=1" + (state.member ? "&member_ref=" + encodeURIComponent(state.member) : "") +
+                (state.group ? "&group_ref=" + encodeURIComponent(state.group) : "") + (state.ticket ? "&ticket_ref=" + encodeURIComponent(state.ticket) : "");
+            state.ticket = "";   /* a ticket only pre-fills the first load */
+            return App.api(q).then(function (res) { data = res.data; state.member = data.member_ref || ""; state.group = data.group_ref || ""; paint(); })
+                .catch(function (err) { Kit.toastError(err); });
+        }
+        function paint() {
+            var d = data;
+            var html = '<div class="row g-3 mb-3">' +
+                '<div class="col-md-5"><label class="form-label fw-semibold" for="qcGroup">Group</label>' + selectHtml("qcGroup", "All groups", d.groups, state.group, "All groups") + '</div>' +
+                '<div class="col-md-7"><label class="form-label fw-semibold" for="qcMember">Member</label>' + selectHtml("qcMember", "Search name, code or mobile…",
+                    d.member && !d.members.some(function (m) { return m.value === d.member.ref; }) ? [{ value: d.member.ref, label: d.member.label }].concat(d.members) : d.members, state.member) + '</div></div>';
+            if (!d.member) {
+                html += '<div class="text-muted small">' + (state.group ? "Showing only members of this group. " : "") + 'Choose a member to see their dues.</div>';
+                root.innerHTML = html; wire(); ui.save.disabled = true; return;
+            }
+            var s = d.summary;
+            html += '<div class="md-card p-3 mb-3 d-flex flex-wrap gap-3 small">' +
+                '<span><b>' + s.pending_count + '</b> installment' + (s.pending_count === 1 ? "" : "s") + ' due till today</span>' +
+                '<span>Due now <b class="text-danger">' + esc(money(s.pending_total)) + '</b></span>' +
+                '<span>All open (incl. future) <b>' + esc(money(s.open_total)) + '</b></span>' +
+                '<span>Paid so far <b class="text-success">' + esc(money(s.paid_so_far)) + '</b></span>' +
+                (s.credit > 0 ? '<span>Credit <b class="text-success">' + esc(money(s.credit)) + '</b> <span class="text-muted">(dividend on dues already paid; adjust or refund)</span></span>' : '') + '</div>';
+            if (!d.dues.length) {
+                html += '<div class="alert alert-success py-2 small mb-0">Nothing to pay. Everything is paid' + (state.group ? " in this group" : "") + '.</div>';
+                root.innerHTML = html; wire(); ui.save.disabled = true; return;
+            }
+            html += '<div class="table-responsive" style="max-height:300px;overflow:auto"><table class="table table-sm align-middle mb-2"><thead><tr>' +
+                '<th style="width:36px"><input type="checkbox" class="form-check-input" data-tick-all aria-label="Tick all"></th><th>Group · ticket</th><th>Installment</th><th class="text-end">Due</th><th class="text-end">Paid</th><th class="text-end">Balance</th></tr></thead><tbody>' +
+                d.dues.map(function (x, i) {
+                    return '<tr class="' + (x.overdue ? "" : "text-muted") + '"><td><input type="checkbox" class="form-check-input" data-tick="' + i + '"' + (x.overdue ? " checked" : "") + '></td>' +
+                        '<td>' + esc(x.group) + ' · #' + x.ticket + '</td><td>' + esc(x.label) + (x.overdue ? "" : ' <span class="small">(future)</span>') + '</td>' +
+                        '<td class="text-end">' + esc(money(x.amount - x.dividend)) + (x.dividend ? '<div class="small text-success">−' + esc(money(x.dividend)) + ' dividend</div>' : "") + '</td>' +
+                        '<td class="text-end">' + (x.paid ? esc(money(x.paid)) : "—") + '</td><td class="text-end fw-semibold">' + esc(money(x.balance)) + '</td></tr>';
+                }).join("") + '</tbody></table></div>' +
+                '<div class="text-end small mb-3">Ticked total <b data-ticked></b></div>' +
+                '<div class="row g-3">' +
+                '<div class="col-md-3"><label class="form-label fw-semibold" for="qcAmount">Amount received (₹)</label><input class="form-control" id="qcAmount" inputmode="decimal"></div>' +
+                '<div class="col-md-3"><label class="form-label fw-semibold" for="qcMode">Mode</label>' + selectHtml("qcMode", "Mode", d.modes, "cash") + '</div>' +
+                '<div class="col-md-3" data-ref-wrap hidden><label class="form-label fw-semibold" for="qcRef">UPI / bank / cheque ref</label><input class="form-control" id="qcRef" maxlength="60"></div>' +
+                '<div class="col-md-3"><label class="form-label fw-semibold" for="qcDate">Date</label><input class="form-control" type="date" id="qcDate" value="' + esc(d.today) + '" max="' + esc(d.today) + '"></div>' +
+                '<div class="col-12"><input class="form-control" id="qcNotes" maxlength="255" placeholder="Notes (optional)"></div>' +
+                '<div class="col-12 small text-muted" data-hint></div></div>';
+            root.innerHTML = html;
+            wire();
+            amountTouched = false;
+            recalc();
+        }
+        function tickedTotal() {
+            return Kit.$$("[data-tick]", root).reduce(function (sum, c) { return sum + (c.checked ? data.dues[+c.getAttribute("data-tick")].balance : 0); }, 0);
+        }
+        function recalc() {
+            var t = Kit.round2(tickedTotal());
+            var tt = root.querySelector("[data-ticked]"); if (tt) tt.textContent = money(t);
+            var amt = root.querySelector("#qcAmount");
+            if (amt && !amountTouched) amt.value = t ? t.toFixed(2) : "";
+            var a = amt ? num(amt.value) : 0, hint = root.querySelector("[data-hint]");
+            if (hint) {
+                hint.textContent = !a ? "" : a > data.summary.open_total ? "More than everything still to pay (" + money(data.summary.open_total) + ")."
+                    : a < t ? "Part payment: " + money(t - a) + " of the ticked dues stays pending (oldest is paid first)."
+                    : a > t ? money(a - t) + " extra goes to the next dues (advance)." : "";
+                hint.className = "col-12 small " + (a > data.summary.open_total ? "text-danger" : "text-muted");
+            }
+            ui.save.disabled = !a || a > data.summary.open_total;
+            var all = root.querySelector("[data-tick-all]");
+            if (all) { var boxes = Kit.$$("[data-tick]", root); all.checked = boxes.length && boxes.every(function (c) { return c.checked; }); }
+        }
+        function wire() {
+            var gSel = root.querySelector("#qcGroup"), mSel = root.querySelector("#qcMember");
+            GlobalSelect.init(gSel); GlobalSelect.init(mSel);
+            gSel.addEventListener("change", function () { state.group = gSel.value === "__all" ? "" : gSel.value; load(); });
+            mSel.addEventListener("change", function () { if (mSel.value && mSel.value !== state.member) { state.member = mSel.value; load(); } });
+            var mode = root.querySelector("#qcMode");
+            if (mode) { GlobalSelect.init(mode); mode.addEventListener("change", function () { root.querySelector("[data-ref-wrap]").hidden = mode.value === "cash"; }); }
+            if (!state.member) setTimeout(function () { mSel._globalSelect && mSel._globalSelect.focus(); }, 80);
+        }
+        function onChange(e) {
+            if (e.target.matches("[data-tick-all]")) { Kit.$$("[data-tick]", root).forEach(function (c) { c.checked = e.target.checked; }); amountTouched = false; recalc(); }
+            else if (e.target.matches("[data-tick]")) { amountTouched = false; recalc(); }
+        }
+        function onInput(e) { if (e.target.id === "qcAmount") { amountTouched = true; recalc(); } }
+        root.addEventListener("change", onChange);   /* once: the box content is repainted, the box is not */
+        root.addEventListener("input", onInput);
+
+        ui.form.addEventListener("submit", function (e) {
+            e.preventDefault();
+            if (!data || !data.member) return;
+            var body = {
+                member_ref: state.member, group_ref: state.group || "",
+                due_refs: Kit.$$("[data-tick]", root).filter(function (c) { return c.checked; }).map(function (c) { return data.dues[+c.getAttribute("data-tick")].ref; }),
+                amount: root.querySelector("#qcAmount").value, mode: root.querySelector("#qcMode").value,
+                reference: (root.querySelector("#qcRef") || {}).value || "", receipt_date: root.querySelector("#qcDate").value, notes: root.querySelector("#qcNotes").value
+            };
+            Kit.loading(ui.save, true);
+            App.api("api/chit-collections.php", { method: "POST", body: body }).then(function (res) {
+                AppModal.close("saved");
+                showToast(res.message, { type: "success" });
+                if (opts.onDone) opts.onDone(res.data);
+                showReceipt(res.data.ref);
+            }).catch(function (err) {
+                var errors = err.errors || {};
+                Object.keys(errors).forEach(function (k) { var el = root.querySelector({ amount: "#qcAmount", reference: "#qcRef", receipt_date: "#qcDate" }[k]); if (el) rowError(el, errors[k]); });
+                Kit.toastError(err);
+            }).finally(function () { Kit.loading(ui.save, false); });
+        });
+        load();
+    }
+
+    /* ================= 4. Receipt (view + print) ================= */
+    function receiptHtml(d) {
+        var r = d.record;
+        return '<div class="small text-muted">' + esc(d.business) + '</div>' +
+            '<div class="d-flex justify-content-between flex-wrap gap-2 mb-2"><div><div class="fs-5 fw-bold">Receipt ' + esc(r.receipt_no) + '</div>' +
+            '<div>' + esc(Kit.date(r.receipt_date, false)) + (r.status ? "" : ' <b class="text-danger">CANCELLED</b>') + '</div></div>' +
+            '<div class="text-end"><div class="fw-semibold">' + esc(r.member_name) + '</div><div class="small">' + esc(r.member_code + " · " + r.member_mobile) + '</div></div></div>' +
+            '<table class="table table-sm"><thead><tr><th>Group</th><th>Ticket</th><th>Installment</th><th class="text-end">Amount</th></tr></thead><tbody>' +
+            d.lines.map(function (l) { return '<tr><td>' + esc(l.group) + '</td><td>' + esc(l.ticket) + '</td><td>' + esc(l.due) + '</td><td class="text-end">' + esc(money(l.amount)) + '</td></tr>'; }).join("") +
+            '</tbody><tfoot><tr><th colspan="3" class="text-end">Total</th><th class="text-end">' + esc(money(r.amount)) + '</th></tr></tfoot></table>' +
+            '<div class="small">Paid by ' + esc(r.mode_label) + (r.reference ? " · Ref " + esc(r.reference) : "") + (r.collected_by ? " · Received by " + esc(r.collected_by) : "") + '</div>' +
+            (r.notes ? '<div class="small text-muted">' + esc(r.notes) + '</div>' : "");
+    }
+    function showReceipt(ref) {
+        App.api("api/chit-collections.php?ref=" + encodeURIComponent(ref)).then(function (res) {
+            var ui = openBox("Receipt", "lg", '<div data-receipt>' + receiptHtml(res.data) + '</div>', "Print");
+            ui.form.addEventListener("submit", function (e) {
+                e.preventDefault();
+                var w = window.open("", "_blank", "width=720,height=800");
+                if (!w) { showToast("Allow pop-ups to print the receipt.", { type: "warning" }); return; }
+                w.document.write('<!doctype html><html><head><title>' + esc(res.data.record.receipt_no) + '</title>' +
+                    '<style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;font-size:13px;margin:24px;color:#111}table{width:100%;border-collapse:collapse;margin:12px 0}' +
+                    'th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left}.text-end{text-align:right}.fs-5{font-size:18px}.fw-bold,.fw-semibold{font-weight:700}' +
+                    '.small{font-size:12px}.text-muted{color:#666}.text-danger{color:#c00}.d-flex{display:flex;justify-content:space-between}.mb-2{margin-bottom:8px}</style></head><body>' +
+                    receiptHtml(res.data) + '<p style="margin-top:40px" class="small text-muted">Signature ____________________</p></body></html>');
+                w.document.close(); w.focus(); setTimeout(function () { w.print(); }, 200);
+            });
+        }).catch(function (err) { Kit.toastError(err); });
+    }
+
+    /* ================= 5. Enter prize ================= */
+    function enterPrize(opts) {
+        opts = opts || {};
+        var ui = openBox("Enter prize", "xl", '<div data-pz>Loading…</div>', "Save draw");
+        ui.sub.textContent = "Pick the winner(s) of this draw. The dividend is shared by every ticket.";
+        var root = ui.box.querySelector("[data-pz]"), f = null, groupRef = opts.groupRef || "";
+
+        function chooseGroup() {
+            App.api("api/chit-prizes.php?groups=1").then(function (res) {
+                if (!res.data.groups.length) { root.innerHTML = '<div class="alert alert-warning py-2 small mb-0">No Running group has tickets waiting for a prize.</div>'; ui.save.disabled = true; return; }
+                root.innerHTML = '<label class="form-label fw-semibold" for="pzGroup">Chit group (running)</label>' + selectHtml("pzGroup", "Choose a group", res.data.groups, "") + '<div data-pz-body class="mt-3"></div>';
+                var g = root.querySelector("#pzGroup"); GlobalSelect.init(g);
+                g.addEventListener("change", function () { if (g.value) { groupRef = g.value; loadForm(); } });
+                ui.save.disabled = true;
+            }).catch(Kit.toastError);
+        }
+        function loadForm() {
+            App.api("api/chit-prizes.php?form=1&group_ref=" + encodeURIComponent(groupRef)).then(function (res) { f = res.data; paintForm(); }).catch(Kit.toastError);
+        }
+        function body() { return root.querySelector("[data-pz-body]") || root; }
+        function paintForm() {
+            var g = f.group, bid = !f.company_draw && g.method !== "draw";
+            if (g.state !== "running") { body().innerHTML = '<div class="alert alert-warning py-2 small">This group is not Running.</div>'; ui.save.disabled = true; return; }
+            if (!f.waiting.length) { body().innerHTML = '<div class="alert alert-success py-2 small">Every ticket of this group has already won.</div>'; ui.save.disabled = true; return; }
+            body().innerHTML =
+                '<div class="d-flex flex-wrap gap-2 align-items-center mb-3"><span class="fw-semibold">' + esc(g.code + " · " + g.name) + '</span>' +
+                Kit.pill("Draw " + f.draw_no, "blue") + Kit.pill(f.waiting.length + " of " + g.total + " tickets waiting", "amber") +
+                '<span class="small text-muted">' + esc(g.method_label) + ' · Chit ' + esc(money(g.chit_value)) + ' · Commission ' + g.commission_percent + '%' + (g.max_discount_percent ? ' · Max discount ' + g.max_discount_percent + '%' : "") + '</span></div>' +
+                (f.company_draw ? '<div class="alert alert-info py-2 small">Draw 1 goes to the company: choose the company\'s ticket. No discount, no commission, no dividend.</div>' : "") +
+                (!f.company_draw && g.method === "draw" ? '<div class="alert alert-info py-2 small">Lucky draw: no bidding. Each winner gives up only the commission.</div>' : "") +
+                '<div class="row g-3 mb-2"><div class="col-md-4"><label class="form-label fw-semibold" for="pzDate">Draw date</label><input class="form-control" type="date" id="pzDate" value="' + esc(todayIso()) + '"' + (f.last_draw_date ? ' min="' + esc(f.last_draw_date) + '"' : "") + '></div></div>' +
+                '<table class="table align-middle mb-2"><thead><tr><th>Winner ticket</th>' + (bid ? '<th style="width:200px">Discount / bid (₹)</th>' : "") + '<th class="text-end" style="width:160px">Prize</th><th style="width:44px"></th></tr></thead><tbody data-winners></tbody></table>' +
+                (f.company_draw ? "" : '<button type="button" class="btn btn-tone tone-blue" data-add-winner><i data-lucide="plus" class="me-1"></i>Add another winner</button>') +
+                '<div class="md-card p-3 mt-3 small" data-pz-sum></div>' +
+                '<input class="form-control mt-3" id="pzNotes" maxlength="255" placeholder="Notes (optional)">';
+            addWinner();
+            var add = body().querySelector("[data-add-winner]");
+            if (add) add.addEventListener("click", function () {
+                if (Kit.$$("[data-winners] tr", body()).length >= f.waiting.length) { showToast("No more tickets are waiting.", { type: "warning" }); return; }
+                addWinner();
+            });
+            var b = body();
+            if (!b._wired) {
+                b._wired = true;
+                b.addEventListener("input", function () { if (f) sum(); });
+                b.addEventListener("change", function (e) { if (f && e.target.id !== "pzGroup") sum(); });
+                b.addEventListener("click", function (e) { var rm = e.target.closest("[data-rm]"); if (rm && Kit.$$("[data-winners] tr", b).length > 1) { rm.closest("tr").remove(); sum(); } });
+            }
+            Kit.icons(); sum();
+        }
+        function addWinner() {
+            var bid = !f.company_draw && f.group.method !== "draw";
+            var tr = document.createElement("tr");
+            tr.innerHTML = '<td>' + selectHtml("pzT" + Date.now() + Math.floor(Math.random() * 1000), "Choose ticket", f.waiting, "") + '</td>' +
+                (bid ? '<td><input class="form-control" data-discount inputmode="decimal" placeholder="e.g. 20000"></td>' : "") +
+                '<td class="text-end fw-semibold" data-prize>—</td><td><button type="button" class="btn btn-tone tone-red btn-icon" data-rm aria-label="Remove"><i data-lucide="x"></i></button></td>';
+            body().querySelector("[data-winners]").appendChild(tr);
+            GlobalSelect.init(tr.querySelector("select")); Kit.icons();
+        }
+        function sum() {
+            var g = f.group, com = f.company_draw ? 0 : Kit.round2(g.chit_value * g.commission_percent / 100), total = 0, ok = true;
+            Kit.$$("[data-winners] tr", body()).forEach(function (tr) {
+                var disc = f.company_draw ? 0 : g.method === "draw" ? com : num((tr.querySelector("[data-discount]") || {}).value);
+                tr.querySelector("[data-prize]").textContent = disc || f.company_draw || g.method === "draw" ? money(g.chit_value - disc) : "—";
+                if (!tr.querySelector("select").value || (!f.company_draw && g.method !== "draw" && disc < com)) ok = false;
+                total += Math.max(0, disc - com);
+            });
+            var per = Math.floor(total / g.total * 100) / 100;
+            body().querySelector("[data-pz-sum]").innerHTML = f.company_draw ? "Company prize: " + esc(money(g.chit_value)) + ". No dividend this draw."
+                : "Commission per winner <b>" + esc(money(com)) + "</b> · Dividend to share <b>" + esc(money(total)) + "</b> → <b class=\"text-success\">" + esc(money(per)) + " per ticket</b>, taken off every ticket's next due." +
+                  (g.method !== "draw" ? '<div class="text-muted">Discount must be at least the commission' + (g.max_discount_percent ? " and at most " + esc(money(g.chit_value * g.max_discount_percent / 100)) : "") + '.</div>' : "");
+            ui.save.disabled = !ok;
+        }
+        ui.form.addEventListener("submit", function (e) {
+            e.preventDefault();
+            var rows = Kit.$$("[data-winners] tr", body());
+            var payload = { group_ref: groupRef, draw_date: body().querySelector("#pzDate").value, notes: body().querySelector("#pzNotes").value,
+                winners: rows.map(function (tr) { return { ticket_ref: tr.querySelector("select").value, discount: (tr.querySelector("[data-discount]") || {}).value || "" }; }) };
+            Kit.loading(ui.save, true);
+            App.api("api/chit-prizes.php", { method: "POST", body: payload }).then(function (res) {
+                AppModal.close("saved"); showToast(res.message, { type: "success" }); if (opts.onDone) opts.onDone(res.data);
+            }).catch(function (err) {
+                var errors = err.errors || {};
+                Object.keys(errors).forEach(function (k) {
+                    var m = /^winners\.(\d+)\.(discount|ticket_ref)$/.exec(k); if (!m || !rows[+m[1]]) return;
+                    rowError(m[2] === "discount" ? rows[+m[1]].querySelector("[data-discount]") : rows[+m[1]].querySelector(".global-select-input, select"), errors[k]);
+                });
+                Kit.toastError(err);
+            }).finally(function () { Kit.loading(ui.save, false); });
+        });
+        if (groupRef) loadForm(); else chooseGroup();
+    }
+
+    /* ================= 6. Pay prize ================= */
+    function payPrize(opts) {
+        App.api("api/chit-prizes.php?payout=1&ref=" + encodeURIComponent(opts.ref)).then(function (res) {
+            var d = res.data, r = d.record;
+            var ui = openBox("Pay prize", "lg",
+                '<div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div><div class="fw-semibold">' + esc(r.member_name) + '</div><div class="small text-muted">' + esc(r.group_code + " · Draw " + r.draw_no + " · Ticket #" + r.ticket_no) + '</div></div>' +
+                '<div class="text-end"><div class="small text-muted">Prize</div><div class="fs-5 fw-bold">' + esc(money(r.prize_amount)) + '</div></div></div>' +
+                (d.overdue.length
+                    ? '<div class="md-card p-3 mb-3 small"><div class="fw-semibold mb-1">Pending dues of this ticket (' + esc(money(d.overdue_total)) + ')</div>' +
+                      d.overdue.map(function (o) { return '<div class="d-flex justify-content-between"><span>' + esc(o.label) + '</span><span>' + esc(money(o.balance)) + '</span></div>'; }).join("") +
+                      '<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="ppDeduct" checked><label class="form-check-label fw-semibold" for="ppDeduct">Take these dues off the prize</label></div></div>'
+                    : '<div class="small text-success mb-3">No pending dues for this ticket.</div>') +
+                '<div class="row g-3"><div class="col-md-4"><label class="form-label fw-semibold" for="ppDate">Paid on</label><input class="form-control" type="date" id="ppDate" value="' + esc(todayIso()) + '" min="' + esc(r.draw_date) + '"></div>' +
+                '<div class="col-md-4"><label class="form-label fw-semibold" for="ppMode">Mode</label>' + selectHtml("ppMode", "Mode", d.modes, "bank") + '</div>' +
+                '<div class="col-md-4"><label class="form-label fw-semibold" for="ppRef">Reference</label><input class="form-control" id="ppRef" maxlength="60" placeholder="UPI / cheque / bank ref"></div></div>' +
+                '<div class="mt-3 fs-6">Amount to give: <b data-net></b></div>',
+                "Mark as paid");
+            ui.sub.textContent = "Record that the winner received the prize money.";
+            GlobalSelect.init(ui.box.querySelector("#ppMode"));
+            var deduct = ui.box.querySelector("#ppDeduct");
+            function net() { ui.box.querySelector("[data-net]").textContent = money(r.prize_amount - (deduct && deduct.checked ? Math.min(d.overdue_total, r.prize_amount) : 0)); }
+            if (deduct) deduct.addEventListener("change", net);
+            net();
+            ui.form.addEventListener("submit", function (e) {
+                e.preventDefault();
+                Kit.loading(ui.save, true);
+                App.api("api/chit-prizes.php", { method: "PUT", body: { ref: r.ref, paid_on: ui.box.querySelector("#ppDate").value, mode: ui.box.querySelector("#ppMode").value,
+                    reference: ui.box.querySelector("#ppRef").value, deduct: deduct && deduct.checked ? 1 : 0 } })
+                    .then(function (res2) { AppModal.close("saved"); showToast(res2.message, { type: "success" }); if (opts.onDone) opts.onDone(); })
+                    .catch(Kit.toastError).finally(function () { Kit.loading(ui.save, false); });
+            });
+        }).catch(function (err) { Kit.toastError(err); });
+    }
+
+    window.ChitQuick = { addMembers: addMembers, selectMembers: selectMembers, collect: collect, showReceipt: showReceipt, enterPrize: enterPrize, payPrize: payPrize };
 })(window, document);

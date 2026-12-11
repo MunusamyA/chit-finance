@@ -17,6 +17,7 @@ Kit.session.then(function (me) {
         lockStatus: function (r) { return platform || r.group_state !== "forming"; },
         deletable: !platform,   /* while the group is Forming */
         deleteLabel: function (r) { return "ticket #" + r.ticket_no + " of " + r.member_name + " in " + r.group_code; },
+        rowActions: function (r) { return platform || r.group_state === "forming" || !r.status ? "" : '<button type="button" class="btn btn-tone tone-green btn-icon" data-collect="' + Kit.esc(r.ref) + '" title="Quick collection" aria-label="Quick collection"><i data-lucide="indian-rupee"></i></button>'; },
         viewFields: [
             { label: "Group", value: function (r) { return r.group_code + " · " + r.group_name; } },
             { label: "Ticket", value: function (r) { return "#" + r.ticket_no + " of " + r.total_tickets; } },
@@ -74,6 +75,11 @@ Kit.session.then(function (me) {
                 }
             }
         }
+    });
+
+    document.querySelector("#crudTable").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-collect]");
+        if (b) ChitQuick.collect({ ticketRef: b.getAttribute("data-collect") });
     });
 
     /* "Select members": use the group chosen in the filter, or ask which group first. */

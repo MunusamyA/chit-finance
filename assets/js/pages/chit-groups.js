@@ -30,7 +30,12 @@ Kit.session.then(function (me) {
         deletable: !platform,   /* only a Forming group with no members */
         deleteLabel: function (r) { return r.group_name + " (" + r.group_code + ")"; },
         rowActions: function (r) {
-            if (platform || r.group_state !== "forming" || !r.status) return "";
+            if (platform || !r.status) return "";
+            if (r.group_state === "running") {
+                return '<button type="button" class="btn btn-tone tone-violet btn-icon" data-prize="' + Kit.esc(r.ref) + '" title="Enter prize" aria-label="Enter prize"><i data-lucide="trophy"></i></button>' +
+                    '<button type="button" class="btn btn-tone tone-green btn-icon" data-collect="' + Kit.esc(r.ref) + '" title="Quick collection" aria-label="Quick collection"><i data-lucide="indian-rupee"></i></button>';
+            }
+            if (r.group_state !== "forming") return "";
             return '<button type="button" class="btn btn-tone tone-teal btn-icon" aria-label="Select members" data-pick="' + Kit.esc(r.ref) + '" title="Select members"><i data-lucide="user-plus"></i></button>';
         },
         columns: [
@@ -88,5 +93,9 @@ Kit.session.then(function (me) {
     document.querySelector("#crudTable").addEventListener("click", function (e) {
         var b = e.target.closest("[data-pick]");
         if (b) ChitQuick.selectMembers({ groupRef: b.getAttribute("data-pick"), onDone: function () { crud.reload(); } });
+        var p = e.target.closest("[data-prize]");
+        if (p) ChitQuick.enterPrize({ groupRef: p.getAttribute("data-prize") });
+        var c = e.target.closest("[data-collect]");
+        if (c) ChitQuick.collect({ groupRef: c.getAttribute("data-collect") });
     });
 });

@@ -504,6 +504,8 @@ function kit_menu_definitions(): array
         ['parent' => 'chit', 'name' => 'Members', 'path' => 'chit-members.php', 'icon' => 'users-round', 'actions' => $listDel, 'sort' => 11],
         ['parent' => 'chit', 'name' => 'Chit Groups', 'path' => 'chit-groups.php', 'icon' => 'layers', 'actions' => $listDel, 'sort' => 12],
         ['parent' => 'chit', 'name' => 'Enrolments', 'path' => 'chit-tickets.php', 'icon' => 'ticket', 'actions' => $listDel, 'sort' => 13],
+        ['parent' => 'chit', 'name' => 'Prizes', 'path' => 'chit-prizes.php', 'icon' => 'trophy', 'actions' => $listDel, 'sort' => 14],
+        ['parent' => 'chit', 'name' => 'Collections', 'path' => 'chit-collections.php', 'icon' => 'indian-rupee', 'actions' => $listDel, 'sort' => 15],
 
         ['parent' => null, 'name' => 'Masters', 'path' => 'masters.php', 'icon' => 'database', 'actions' => $listDel, 'sort' => 20],
 
@@ -526,6 +528,7 @@ function kit_plan_definitions(): array
         'Basic' => [
             'index.php' => '1', 'masters.php' => '1,2,3,4,27,28', 'administration' => '1',
             'chit' => '1', 'chit-members.php' => '1,2,3,4,6,7,8,9,27,28', 'chit-groups.php' => '1,2,3,4,6,7,8,9,27,28', 'chit-tickets.php' => '1,2,3,4,6,7,8,9,27,28',
+            'chit-prizes.php' => '1,2,3,4,6,7,8,9', 'chit-collections.php' => '1,2,4,6,7,8,9',
             'branches.php' => '1,3', 'users.php' => '1,2,3,4,27,28', 'roles.php' => '1,2,3,4,27,28',
             'permissions.php' => '1,53', 'settings.php' => '1,47,51', 'subscriptions.php' => '1',
         ],

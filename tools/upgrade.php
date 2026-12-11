@@ -67,4 +67,13 @@ if (kit_add_action_once('upgrade_2026_12_delete_action', ACTION_DELETE,
     echo "  ✓ Delete permission added to Members, Chit Groups, Enrolments, Masters, Branches, Users, Roles (plans)" . PHP_EOL;
 }
 echo "  ✓ menus and plan permissions are up to date" . PHP_EOL;
+
+/* Groups that were already Running before dues existed get their installments now (skips ones already made). */
+$made = 0;
+foreach ($pdo->query("SELECT id FROM chit_groups WHERE group_state IN ('running', 'closed')")->fetchAll(PDO::FETCH_COLUMN) as $gid) {
+    $made += chit_generate_dues((int) $gid);
+}
+if ($made) {
+    echo "  ✓ {$made} installment(s) created for groups that were already running" . PHP_EOL;
+}
 echo "Done. Sign out and sign in again to see new menus." . PHP_EOL;

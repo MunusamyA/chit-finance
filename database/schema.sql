@@ -362,4 +362,111 @@ CREATE TABLE IF NOT EXISTS chit_tickets (
   KEY ix_ticket_member (member_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- =====================================================================
+-- Dues, prizes and collections
+--   chit_dues           : one row per ticket per installment, made when the group starts (Running)
+--                         net due = amount - dividend; paid_amount grows with receipts
+--   chit_draws          : one draw of a group (draw_no 1, 2, …)
+--   chit_prizes         : winner(s) of a draw: discount, commission, prize, dividend share; payout
+--   chit_dividend_items : where each draw's dividend was taken off (so a draw can be undone)
+--   chit_receipts       : money received from a member (RCT/26-27/00001); status 0 = cancelled
+--   chit_receipt_items  : which dues a receipt paid
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS chit_dues (
+  id              INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+  group_id        INT UNSIGNED  NOT NULL,
+  ticket_id       INT UNSIGNED  NOT NULL,
+  installment_no  SMALLINT UNSIGNED NOT NULL,
+  due_date        DATE          NOT NULL,
+  amount          DECIMAL(14,2) NOT NULL COMMENT 'installment before dividend',
+  dividend        DECIMAL(14,2) NOT NULL DEFAULT 0.00 COMMENT 'taken off by draws',
+  paid_amount     DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  created_at      DATETIME      NOT NULL,
+  updated_at      DATETIME      NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY ux_due (ticket_id, installment_no),
+  KEY ix_due_group (group_id, installment_no),
+  KEY ix_due_date (due_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chit_draws (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  group_id    INT UNSIGNED NOT NULL,
+  draw_no     SMALLINT UNSIGNED NOT NULL,
+  draw_date   DATE         NOT NULL,
+  dividend_per_ticket DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  notes       VARCHAR(255) NULL,
+  created_by  INT UNSIGNED NULL,
+  created_at  DATETIME     NOT NULL,
+  updated_at  DATETIME     NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY ux_draw (group_id, draw_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chit_prizes (
+  id                 INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+  draw_id            INT UNSIGNED  NOT NULL,
+  group_id           INT UNSIGNED  NOT NULL,
+  ticket_id          INT UNSIGNED  NOT NULL,
+  is_company         TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '1 = first prize to the company (no discount)',
+  discount_amount    DECIMAL(14,2) NOT NULL DEFAULT 0.00 COMMENT 'bid / discount given up by the winner',
+  commission_amount  DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  dividend_amount    DECIMAL(14,2) NOT NULL DEFAULT 0.00 COMMENT 'discount - commission, shared by all tickets',
+  prize_amount       DECIMAL(14,2) NOT NULL COMMENT 'chit value - discount',
+  paid_on            DATE          NULL,
+  deducted_amount    DECIMAL(14,2) NOT NULL DEFAULT 0.00 COMMENT 'pending dues taken off at payout',
+  paid_amount        DECIMAL(14,2) NOT NULL DEFAULT 0.00 COMMENT 'cash/bank actually given',
+  payout_mode        VARCHAR(20)   NULL,
+  payout_reference   VARCHAR(60)   NULL,
+  payout_receipt_id  INT UNSIGNED  NULL COMMENT 'receipt that paid the deducted dues',
+  created_at         DATETIME      NOT NULL,
+  updated_at         DATETIME      NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY ux_prize_ticket (ticket_id) COMMENT 'every ticket wins once',
+  KEY ix_prize_draw (draw_id),
+  KEY ix_prize_group (group_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chit_dividend_items (
+  id        INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+  draw_id   INT UNSIGNED  NOT NULL,
+  due_id    INT UNSIGNED  NOT NULL,
+  amount    DECIMAL(14,2) NOT NULL,
+  PRIMARY KEY (id),
+  KEY ix_div_draw (draw_id),
+  KEY ix_div_due (due_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chit_receipts (
+  id            INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+  branch_id     INT UNSIGNED  NOT NULL COMMENT 'branch that took the money',
+  receipt_no    VARCHAR(40)   NOT NULL,
+  member_id     INT UNSIGNED  NOT NULL,
+  receipt_date  DATE          NOT NULL,
+  amount        DECIMAL(14,2) NOT NULL,
+  mode          VARCHAR(20)   NOT NULL COMMENT 'cash | upi | bank | cheque | prize (taken from a prize)',
+  reference     VARCHAR(60)   NULL COMMENT 'UPI / cheque / bank ref',
+  notes         VARCHAR(255)  NULL,
+  status        TINYINT(1)    NOT NULL DEFAULT 1 COMMENT '0 = cancelled',
+  cancelled_by  INT UNSIGNED  NULL,
+  cancelled_at  DATETIME      NULL,
+  created_by    INT UNSIGNED  NULL,
+  created_at    DATETIME      NOT NULL,
+  updated_at    DATETIME      NOT NULL,
+  PRIMARY KEY (id),
+  KEY ix_receipt_branch (branch_id, receipt_date),
+  KEY ix_receipt_member (member_id),
+  KEY ix_receipt_no (receipt_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chit_receipt_items (
+  id          INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+  receipt_id  INT UNSIGNED  NOT NULL,
+  due_id      INT UNSIGNED  NOT NULL,
+  amount      DECIMAL(14,2) NOT NULL,
+  PRIMARY KEY (id),
+  KEY ix_item_receipt (receipt_id),
+  KEY ix_item_due (due_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

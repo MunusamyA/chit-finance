@@ -160,3 +160,209 @@ function chit_user_can(array $user, string $menuPath, int $actionId): bool
     $menu = $stmt->fetch();
     return $menu ? in_array($actionId, effective_actions_for_menu($user, $menu), true) : false;
 }
+
+/* =====================================================================
+ * Dues engine
+ *   Dues are made for every ticket when a group starts (Running):
+ *     installment 1 on the start date, then every day / week / 2 weeks / month.
+ *   A draw's dividend is taken off each ticket's NEXT unpaid due after the draw date
+ *   (spilling to the following due if that one is nearly paid).
+ *   A payment fills the chosen dues oldest first; any extra pays the next dues (advance).
+ * ===================================================================== */
+
+const CHIT_PAYMENT_MODES = ['cash' => 'Cash', 'upi' => 'UPI', 'bank' => 'Bank transfer', 'cheque' => 'Cheque'];
+
+/** Date of installment $n (1-based) from the group's start date. Month steps keep the day (31 Jan → 28/29 Feb). */
+function chit_due_date(string $start, string $frequency, int $n): string
+{
+    $d = new DateTime($start);
+    $steps = $n - 1;
+    if ($frequency === 'monthly') {
+        $day = (int) $d->format('j');
+        $first = (clone $d)->modify('first day of this month')->modify('+' . $steps . ' month');
+        $last = (int) $first->format('t');
+        return $first->setDate((int) $first->format('Y'), (int) $first->format('n'), min($day, $last))->format('Y-m-d');
+    }
+    $days = ['daily' => 1, 'weekly' => 7, 'fortnightly' => 14][$frequency] ?? 30;
+    return $d->modify('+' . ($steps * $days) . ' day')->format('Y-m-d');
+}
+
+/** Make the dues of every active ticket of a group (skips ones that already exist). Returns how many were added. */
+function chit_generate_dues(int $groupId): int
+{
+    $g = db()->prepare('SELECT * FROM chit_groups WHERE id = :g');
+    $g->execute([':g' => $groupId]);
+    $group = $g->fetch();
+    if (!$group) {
+        return 0;
+    }
+    $tickets = db()->prepare('SELECT id FROM chit_tickets WHERE group_id = :g AND status = 1');
+    $tickets->execute([':g' => $groupId]);
+    $insert = db()->prepare(
+        'INSERT IGNORE INTO chit_dues (group_id, ticket_id, installment_no, due_date, amount, created_at, updated_at)
+         VALUES (:g, :t, :n, :d, :a, NOW(), NOW())'
+    );
+    $dates = [];
+    for ($n = 1; $n <= (int) $group['installment_count']; $n++) {
+        $dates[$n] = chit_due_date((string) $group['start_date'], (string) $group['collection_frequency'], $n);
+    }
+    $added = 0;
+    foreach ($tickets->fetchAll(PDO::FETCH_COLUMN) as $ticketId) {
+        foreach ($dates as $n => $date) {
+            $insert->execute([':g' => $groupId, ':t' => (int) $ticketId, ':n' => $n, ':d' => $date, ':a' => $group['installment_amount']]);
+            $added += $insert->rowCount();
+        }
+    }
+    return $added;
+}
+
+/** Take a draw's dividend off every active ticket's next unpaid due(s). Returns the total applied. */
+function chit_apply_dividend(int $drawId, int $groupId, string $drawDate, float $perTicket): float
+{
+    if ($perTicket <= 0) {
+        return 0.0;
+    }
+    $tickets = db()->prepare('SELECT id FROM chit_tickets WHERE group_id = :g AND status = 1');
+    $tickets->execute([':g' => $groupId]);
+    $after = db()->prepare(
+        'SELECT id, amount - dividend - paid_amount AS room FROM chit_dues
+         WHERE ticket_id = :t AND due_date > :d ORDER BY installment_no FOR UPDATE'
+    );
+    $anyOpen = db()->prepare(
+        'SELECT id, amount - dividend - paid_amount AS room FROM chit_dues
+         WHERE ticket_id = :t AND amount - dividend - paid_amount > 0 ORDER BY installment_no FOR UPDATE'
+    );
+    $take = db()->prepare('UPDATE chit_dues SET dividend = dividend + :a, updated_at = NOW() WHERE id = :id');
+    $item = db()->prepare('INSERT INTO chit_dividend_items (draw_id, due_id, amount) VALUES (:w, :d, :a)');
+    /* everything already paid (advance): the dividend is kept as CREDIT on the next due (balance below zero) */
+    $creditDue = db()->prepare(
+        'SELECT id FROM chit_dues WHERE ticket_id = :t ORDER BY (due_date > :d) DESC, CASE WHEN due_date > :d2 THEN installment_no ELSE -installment_no END LIMIT 1'
+    );
+    $total = 0.0;
+    foreach ($tickets->fetchAll(PDO::FETCH_COLUMN) as $ticketId) {
+        $left = round($perTicket, 2);
+        foreach ([[$after, [':t' => $ticketId, ':d' => $drawDate]], [$anyOpen, [':t' => $ticketId]]] as [$stmt, $params]) {
+            if ($left <= 0) {
+                break;
+            }
+            $stmt->execute($params);
+            foreach ($stmt->fetchAll() as $due) {
+                $part = round(min($left, max(0.0, (float) $due['room'])), 2);
+                if ($part <= 0) {
+                    continue;
+                }
+                $take->execute([':a' => $part, ':id' => (int) $due['id']]);
+                $item->execute([':w' => $drawId, ':d' => (int) $due['id'], ':a' => $part]);
+                $left = round($left - $part, 2);
+                $total += $part;
+                if ($left <= 0) {
+                    break;
+                }
+            }
+        }
+        if ($left > 0) {
+            $creditDue->execute([':t' => $ticketId, ':d' => $drawDate, ':d2' => $drawDate]);
+            $dueId = $creditDue->fetchColumn();
+            if ($dueId) {
+                $take->execute([':a' => $left, ':id' => (int) $dueId]);
+                $item->execute([':w' => $drawId, ':d' => (int) $dueId, ':a' => $left]);
+                $total += $left;
+            }
+        }
+    }
+    return round($total, 2);
+}
+
+/** Undo a draw's dividend (used when the latest draw is deleted). */
+function chit_undo_dividend(int $drawId): void
+{
+    $items = db()->prepare('SELECT due_id, amount FROM chit_dividend_items WHERE draw_id = :w');
+    $items->execute([':w' => $drawId]);
+    $back = db()->prepare('UPDATE chit_dues SET dividend = dividend - :a, updated_at = NOW() WHERE id = :id');
+    foreach ($items->fetchAll() as $i) {
+        $back->execute([':a' => $i['amount'], ':id' => (int) $i['due_id']]);
+    }
+    db()->prepare('DELETE FROM chit_dividend_items WHERE draw_id = :w')->execute([':w' => $drawId]);
+}
+
+/** Put $amount on the given dues in order (locks them). Returns [allocated, [[due_id, amount], …]]. */
+function chit_allocate(int $receiptId, array $dueIds, float $amount): array
+{
+    $lock = db()->prepare('SELECT id, amount - dividend - paid_amount AS room FROM chit_dues WHERE id = :id FOR UPDATE');
+    $pay = db()->prepare('UPDATE chit_dues SET paid_amount = paid_amount + :a, updated_at = NOW() WHERE id = :id');
+    $item = db()->prepare('INSERT INTO chit_receipt_items (receipt_id, due_id, amount) VALUES (:r, :d, :a)');
+    $left = round($amount, 2);
+    $lines = [];
+    foreach ($dueIds as $dueId) {
+        if ($left <= 0) {
+            break;
+        }
+        $lock->execute([':id' => (int) $dueId]);
+        $due = $lock->fetch();
+        $part = $due ? round(min($left, max(0.0, (float) $due['room'])), 2) : 0.0;
+        if ($part <= 0) {
+            continue;
+        }
+        $pay->execute([':a' => $part, ':id' => (int) $dueId]);
+        $item->execute([':r' => $receiptId, ':d' => (int) $dueId, ':a' => $part]);
+        $lines[] = [(int) $dueId, $part];
+        $left = round($left - $part, 2);
+    }
+    return [round($amount - $left, 2), $lines];
+}
+
+/** Take a receipt's money back off its dues (cancel). */
+function chit_unallocate(int $receiptId): void
+{
+    $items = db()->prepare('SELECT due_id, amount FROM chit_receipt_items WHERE receipt_id = :r');
+    $items->execute([':r' => $receiptId]);
+    $back = db()->prepare('UPDATE chit_dues SET paid_amount = paid_amount - :a, updated_at = NOW() WHERE id = :id');
+    foreach ($items->fetchAll() as $i) {
+        $back->execute([':a' => $i['amount'], ':id' => (int) $i['due_id']]);
+    }
+}
+
+/** Credit a member holds (dividends on dues already paid in advance): sum of balances below zero. */
+function chit_member_credit(int $memberId, ?int $groupId = null): float
+{
+    $stmt = db()->prepare('SELECT COALESCE(SUM(d.paid_amount + d.dividend - d.amount), 0) FROM chit_dues d JOIN chit_tickets t ON t.id = d.ticket_id
+        WHERE t.member_id = :m AND d.amount - d.dividend - d.paid_amount < 0' . ($groupId !== null ? ' AND d.group_id = :g' : ''));
+    $stmt->execute([':m' => $memberId] + ($groupId !== null ? [':g' => $groupId] : []));
+    return round((float) $stmt->fetchColumn(), 2);
+}
+
+/**
+ * Open (not fully paid) dues of a member inside a business, oldest first.
+ * $groupId narrows to one group, $ticketId to one ticket. Only Running / Closed groups have dues.
+ */
+function chit_open_dues(int $companyId, int $memberId, ?int $groupId = null, ?int $ticketId = null): array
+{
+    $sql = 'SELECT d.id, d.installment_no, d.due_date, d.amount, d.dividend, d.paid_amount,
+                   d.amount - d.dividend - d.paid_amount AS balance,
+                   t.id AS ticket_id, t.ticket_no, g.id AS group_id, g.group_code, g.group_name, g.collection_frequency, g.installment_count
+            FROM chit_dues d
+            JOIN chit_tickets t ON t.id = d.ticket_id
+            JOIN chit_groups g ON g.id = d.group_id
+            WHERE t.member_id = :m AND t.status = 1 AND d.amount - d.dividend - d.paid_amount > 0
+              AND ' . business_branches_sql('g.branch_id', ':c');
+    $params = [':m' => $memberId, ':c' => $companyId];
+    if ($groupId !== null) {
+        $sql .= ' AND g.id = :g';
+        $params[':g'] = $groupId;
+    }
+    if ($ticketId !== null) {
+        $sql .= ' AND t.id = :t';
+        $params[':t'] = $ticketId;
+    }
+    $stmt = db()->prepare($sql . ' ORDER BY d.due_date, g.id, t.ticket_no, d.installment_no');
+    $stmt->execute($params);
+    return $stmt->fetchAll();
+}
+
+/** "Month 4 (Dec 2026)" / "Week 9 (12 Dec)" style label for one due. */
+function chit_due_label(array $d): string
+{
+    $word = ['daily' => 'Day', 'weekly' => 'Week', 'fortnightly' => 'Fortnight', 'monthly' => 'Month'][$d['collection_frequency']] ?? 'Installment';
+    $when = $d['collection_frequency'] === 'monthly' ? date('M Y', strtotime($d['due_date'])) : date('d M Y', strtotime($d['due_date']));
+    return $word . ' ' . $d['installment_no'] . ' of ' . $d['installment_count'] . ' (' . $when . ')';
+}

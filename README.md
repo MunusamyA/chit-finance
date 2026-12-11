@@ -27,6 +27,31 @@ Shared script: `assets/js/chit-quick.js` (`ChitQuick.addMembers`, `ChitQuick.sel
 Staff (business roles) see their own branch's groups; branch admins see every branch. Platform logins can only view chit data.
 Next: auctions/draws, collections & receipts, dividend, payouts, reports.
 
+## Prizes and collections
+**Dues.** When a group starts (Forming → Running) every ticket gets its installments (`chit_dues`):
+installment 1 on the start date, then every day / week / 2 weeks / month (31 Jan → 28 Feb → 31 Mar).
+
+**Prizes** (*Chit Fund → Prizes*, or 🏆 on a running group): one draw, one or more winners.
+- Prize = chit value − discount. Commission = commission % of chit value. Dividend = discount − commission.
+- The draw's dividends ÷ all tickets (winner too) are taken off every ticket's **next due** after the draw date.
+  If every due is already paid (advance), it is kept as **credit** (shown in Quick collection).
+- Draw 1 of a group with "company takes first prize": one ticket, no discount, no commission, no dividend.
+- Lucky draw groups: no bidding; each winner gives up only the commission.
+- Discount must be ≥ commission and ≤ the max-discount cap (when set). A ticket wins only once.
+- 💸 **Pay prize**: date, mode, reference; optionally takes this ticket's overdue dues off the prize (saved as a "From prize" receipt).
+- Delete: only the group's latest draw, before any of its prizes is paid (its dividend is added back).
+
+**Collections** (*Chit Fund → Collections*, or ₹ on a member, enrolment or running group): one **Quick collection** box everywhere.
+- Choose group (or All groups) and member — group first shows only that group's members.
+- Overall line: installments due till today, due now, all open (incl. future), paid so far, credit.
+- Every open due listed oldest first with a tick box (due till today are pre-ticked). Amount = ticked total, editable:
+  less = part payment (oldest ticked first), more = advance to the next dues. Never more than everything still open.
+- Modes: cash, UPI, bank transfer, cheque (reference required except cash). Receipt `RCT/26-27/00001` (Settings → Numbering).
+- 🖨 receipt popup with Print. Delete = **cancel** (the money is due again; the receipt stays, marked cancelled).
+
+Shared code: `include/chit.php` (dues engine: `chit_generate_dues`, `chit_apply_dividend`, `chit_allocate`, `chit_open_dues`),
+`assets/js/chit-quick.js` (`ChitQuick.collect`, `showReceipt`, `enterPrize`, `payPrize`, plus `addMembers`, `selectMembers`).
+
 ## View · Edit · Delete on every list
 Every list row shows 👁 **View** (read-only popup, with related rows such as a group's members), ✏ **Edit** and 🗑 **Delete** —
 each icon only when the role has that action (page → plan → role, set in *Sidebar Menus* / *Permissions*). The server checks again.

@@ -13,7 +13,8 @@ Kit.session.then(function (me) {
         editable: !platform,
         lockStatus: function () { return platform; },
         deletable: !platform,   /* only members who never held a ticket */
-        deleteLabel: function (r) { return r.name + " (" + r.member_code + ")"; },   /* the platform only looks; a business login changes members */
+        deleteLabel: function (r) { return r.name + " (" + r.member_code + ")"; },
+        rowActions: function (r) { return platform || !r.ticket_count ? "" : '<button type="button" class="btn btn-tone tone-green btn-icon" data-collect="' + Kit.esc(r.ref) + '" title="Quick collection" aria-label="Quick collection"><i data-lucide="indian-rupee"></i></button>'; },   /* the platform only looks; a business login changes members */
         columns: [
             { data: "name", title: "Member", render: function (d, t, r) { return t === "display" ? Kit.two(d, r.member_code + (r.guardian_name ? " · " + r.guardian_name : "")) : d; } },
             { data: "mobile", title: "Mobile", orderable: false, render: function (d, t, r) { return t === "display" ? Kit.two(d, r.alt_mobile) : d; } },
@@ -44,6 +45,11 @@ Kit.session.then(function (me) {
                 { name: "notes", label: "Notes", type: "textarea", maxlength: 255 }
             ]
         }
+    });
+
+    document.querySelector("#crudTable").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-collect]");
+        if (b) ChitQuick.collect({ memberRef: b.getAttribute("data-collect") });
     });
 
     /* Quick add button beside "Add member" (only for logins that may add members). */

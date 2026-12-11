@@ -222,6 +222,7 @@ if ($method === 'PUT') {
 
     $params[':group_state'] = $state;
     $params[':id'] = (int) $row['id'];
+    db()->beginTransaction();
     db()->prepare(
         'UPDATE chit_groups SET group_name = :group_name, start_date = :start_date, chit_value = :chit_value,
             total_tickets = :total_tickets, collection_frequency = :collection_frequency, installment_count = :installment_count,
@@ -229,9 +230,11 @@ if ($method === 'PUT') {
             commission_percent = :commission_percent, group_state = :group_state, updated_at = NOW()
          WHERE id = :id'
     )->execute($params);
+    $duesMade = $state === 'running' && $row['group_state'] === 'forming' ? chit_generate_dues((int) $row['id']) : 0;   /* the group starts: every ticket gets its installments */
+    db()->commit();
     unset($params[':id']);
     audit($access, ACTION_UPDATE, (int) $row['id'], group_row($row), $params, null, (int) $row['branch_id']);
-    json_success('Chit group updated.');
+    json_success($duesMade ? 'Group started. ' . $duesMade . ' installments created for its members.' : 'Chit group updated.');
 }
 
 if ($method === 'POST') {
