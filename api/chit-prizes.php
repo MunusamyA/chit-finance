@@ -176,15 +176,26 @@ if ($method === 'GET') {
         $_GET['company_id'] = ref_in($_GET, 'company_ref', 'company');
     }
     [$scope, $params] = chit_scope($user, 'g.branch_id', true);
-    $where = [$scope];
-    if (!empty($_GET['group_ref'])) {
-        $where[] = 'p.group_id = :group';
-        $params[':group'] = ref_in($_GET, 'group_ref', 'chit_group');
-    }
+    [$linkWhere, $linkParams, $filterLabel] = chit_link_filters($user, 'm.id', 'p.group_id = :g');
+    $where = array_merge([$scope], $linkWhere);
+    $params += $linkParams;
+    $c = chit_one('SELECT COUNT(DISTINCT p.draw_id) AS draws, COALESCE(SUM(p.prize_amount), 0) AS prizes,
+                          COALESCE(SUM(CASE WHEN p.paid_on IS NOT NULL THEN p.prize_amount ELSE 0 END), 0) AS paid,
+                          COALESCE(SUM(CASE WHEN p.paid_on IS NULL THEN p.prize_amount ELSE 0 END), 0) AS unpaid,
+                          COALESCE(SUM(p.paid_on IS NULL), 0) AS unpaid_count
+                   FROM ' . PRIZE_FROM . ' WHERE ' . implode(' AND ', $where), $params);
+    $cards = [
+        chit_card('Draws', $c['draws'] ?? 0, 'trophy', 'violet', ['payout_state', '']),
+        chit_card('Prize amount', $c['prizes'] ?? 0, 'award', 'blue', ['payout_state', ''], true),
+        chit_card('Paid', $c['paid'] ?? 0, 'circle-check', 'green', ['payout_state', 'paid'], true),
+        chit_card('Not paid', $c['unpaid'] ?? 0, 'hand-coins', 'red', ['payout_state', 'unpaid'], true, ($c['unpaid_count'] ?? 0) . ' prize(s)'),
+    ];
     if (isset($_GET['payout_state']) && in_array($_GET['payout_state'], ['paid', 'unpaid'], true)) {
         $where[] = $_GET['payout_state'] === 'paid' ? 'p.paid_on IS NOT NULL' : 'p.paid_on IS NULL';
     }
     json_success('Prizes loaded.', [
+        'filter_label' => $filterLabel,
+        'cards' => $cards,
         'datatable' => datatable_response([
             'select' => PRIZE_SELECT,
             'from' => PRIZE_FROM,

@@ -187,7 +187,24 @@ if ($method === 'GET') {
         $_GET['company_id'] = ref_in($_GET, 'company_ref', 'company');
     }
     [$scope, $params] = chit_scope($user, 'r.branch_id', false);
-    $where = [$scope];
+    [$linkWhere, $linkParams, $filterLabel] = chit_link_filters($user, 'r.member_id',
+        'EXISTS (SELECT 1 FROM chit_receipt_items i JOIN chit_dues d ON d.id = i.due_id WHERE i.receipt_id = r.id AND d.group_id = :g)');
+    $where = array_merge([$scope], $linkWhere);
+    $params += $linkParams;
+    $todaySql = db()->quote(date('Y-m-d'));      /* app date (India time), not the database clock */
+    $monthSql = db()->quote(date('Y-m-01'));
+    $c = chit_one("SELECT COALESCE(SUM(CASE WHEN r.status = 1 AND r.receipt_date = $todaySql THEN r.amount ELSE 0 END), 0) AS today,
+                          COALESCE(SUM(CASE WHEN r.status = 1 AND r.receipt_date = $todaySql THEN 1 ELSE 0 END), 0) AS today_n,
+                          COALESCE(SUM(CASE WHEN r.status = 1 AND r.receipt_date >= $monthSql THEN r.amount ELSE 0 END), 0) AS month,
+                          COALESCE(SUM(CASE WHEN r.status = 1 THEN r.amount ELSE 0 END), 0) AS total,
+                          COALESCE(SUM(r.status = 0), 0) AS cancelled
+                   FROM " . RECEIPT_FROM . ' WHERE ' . implode(' AND ', $where), $params);
+    $cards = [
+        chit_card('Today', $c['today'] ?? 0, 'calendar-check', 'green', ['period', 'today'], true, ($c['today_n'] ?? 0) . ' receipt(s)'),
+        chit_card('This month', $c['month'] ?? 0, 'calendar-days', 'blue', ['period', 'month'], true),
+        chit_card('All valid', $c['total'] ?? 0, 'indian-rupee', 'violet', ['status', '1'], true),
+        chit_card('Cancelled', $c['cancelled'] ?? 0, 'circle-x', 'grey', ['status', '0']),
+    ];
     if (!empty($_GET['date_from']) && chit_date($_GET, 'date_from')) {
         $where[] = 'r.receipt_date >= :df';
         $params[':df'] = chit_date($_GET, 'date_from');
@@ -197,16 +214,17 @@ if ($method === 'GET') {
         $params[':dt'] = chit_date($_GET, 'date_to');
     }
     if (!empty($_GET['period']) && in_array($_GET['period'], ['today', 'month'], true)) {
-        $where[] = $_GET['period'] === 'today' ? 'r.receipt_date = CURDATE()' : "r.receipt_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')";
+        $where[] = 'r.receipt_date ' . ($_GET['period'] === 'today' ? '= ' . db()->quote(date('Y-m-d')) : '>= ' . db()->quote(date('Y-m-01')));
     }
     json_success('Receipts loaded.', [
+        'filter_label' => $filterLabel,
+        'cards' => $cards,
         'datatable' => datatable_response([
             'select' => RECEIPT_SELECT,
             'from' => RECEIPT_FROM,
             'where' => $where, 'params' => $params,
             'search' => ['r.receipt_no', 'm.name', 'm.member_code', 'm.mobile', 'r.reference'],
             'filters' => ['status' => 'r.status', 'mode' => 'r.mode'],
-            'stats' => 'r.status',
             'order' => ['receipt_no' => 'r.id', 'receipt_date' => 'r.receipt_date', 'member_name' => 'm.name', 'amount' => 'r.amount'],
             'default_order' => 'r.id DESC',
             'map' => 'receipt_row',

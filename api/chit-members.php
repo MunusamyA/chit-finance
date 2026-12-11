@@ -123,11 +123,26 @@ if ($method === 'GET') {
         $_GET['company_id'] = ref_in($_GET, 'company_ref', 'company');
     }
     [$scope, $params] = chit_scope($user, 'm.branch_id', false);
+    $duesNow = 'EXISTS (SELECT 1 FROM chit_dues d JOIN chit_tickets t ON t.id = d.ticket_id WHERE t.member_id = m.id AND t.status = 1
+                AND d.due_date <= ' . db()->quote(date('Y-m-d')) . ' AND d.amount - d.dividend - d.paid_amount > 0)';   /* app date (India time), not the database clock */
+    $c = chit_one('SELECT COUNT(*) AS total, COALESCE(SUM(m.status = 1), 0) AS active, COALESCE(SUM(m.is_company = 1), 0) AS company,
+                          COALESCE(SUM(' . $duesNow . '), 0) AS dues FROM chit_members m WHERE ' . $scope, $params);
+    $cards = [
+        chit_card('Total', $c['total'] ?? 0, 'users-round', 'blue', ['status', '']),
+        chit_card('Active', $c['active'] ?? 0, 'circle-check', 'green', ['status', '1']),
+        chit_card('With dues now', $c['dues'] ?? 0, 'alarm-clock', 'red', ['dues', '1']),
+        chit_card('Company', $c['company'] ?? 0, 'building-2', 'violet', ['is_company', '1']),
+    ];
+    $where = [$scope];
+    if (($_GET['dues'] ?? '') === '1') {
+        $where[] = $duesNow;
+    }
     json_success('Members loaded.', [
+        'cards' => $cards,
         'datatable' => datatable_response([
             'select' => 'm.*, b.branch_name, (SELECT COUNT(*) FROM chit_tickets t WHERE t.member_id = m.id AND t.status = 1) AS ticket_count',
             'from' => 'chit_members m JOIN branches b ON b.id = m.branch_id',
-            'where' => [$scope], 'params' => $params,
+            'where' => $where, 'params' => $params,
             'search' => ['m.member_code', 'm.name', 'm.mobile', 'm.alt_mobile', 'm.city', 'm.guardian_name'],
             'filters' => ['status' => 'm.status', 'is_company' => 'm.is_company'],
             'stats' => 'm.status',

@@ -27,6 +27,12 @@
  *   ✏ Edit   — needs Update (3).  lockEdit(row) → true hides it for that row.
  *   🗑 Delete — opt-in: deletable: true  + Delete (4). Sends DELETE {ref}. lockDelete(row) hides it;
  *              deleteLabel(row) → text in "Delete …?" (default: the row's first column).
+ *   Clicking the first column also opens View. ?view=<ref> in the page address opens it on load.
+ *
+ * Stat cards: by default Total · Active · Inactive. If the list reply has  cards: [{label, value, money, icon,
+ * tone, sub, filter: {key, value}}]  those are shown instead; clicking one applies its filter (a filter
+ * dropdown with that key, or an extra list parameter). The reply's  filter_label  shows a "Showing only …"
+ * chip; ?member=<ref> / ?group=<ref> in the page address are sent as member_ref / group_ref.
  */
 (function (window, document) {
     "use strict";
@@ -103,6 +109,11 @@
 
     Kit.crud = function (cfg) {
         var allowed = [], options = {}, filters = {}, table;
+        var linkParams = {};   /* ?member=<ref> / ?group=<ref> from a link on another page */
+        if (cfg.links !== false) {
+            if (Kit.param("member")) linkParams.member_ref = Kit.param("member");
+            if (Kit.param("group")) linkParams.group_ref = Kit.param("group");
+        }
         var tableEl = Kit.$(cfg.table || "#crudTable");
         var title = cfg.name || "record";
         var Title = title.charAt(0).toUpperCase() + title.slice(1);
@@ -151,13 +162,14 @@
                 return { extend: b[0], text: b[1], title: cfg.exportTitle || document.title, exportOptions: { columns: exportCols }, action: AppDataTable.serverSideExportAction };
             }),
             ajax: function (data, callback) {
-                var extra = Object.assign({}, filters, cfg.extra ? cfg.extra() : {});
+                var extra = Object.assign({}, linkParams, filters, cfg.extra ? cfg.extra() : {});
                 App.api(cfg.api + "?" + Kit.dtParams(data, extra)).then(function (res) {
                     allowed = res.data.allowed_actions || allowed;
                     AppDataTable.applyExportPermissions(table, allowed);
                     paintAddButton();
                     if (cfg.onData) cfg.onData(res.data);
-                    paintStats(res.data.datatable.stats);
+                    if (res.data.cards) paintCards(res.data.cards); else paintStats(res.data.datatable.stats);
+                    paintLinkChip(res.data.filter_label);
                     callback(res.data.datatable);
                     syncGrips();
                 }).catch(function (err) {
@@ -198,6 +210,57 @@
             });
         });
 
+        /* ---------- page-defined cards (API "cards") ---------- */
+        function cardsBox() {
+            if (!statsBox) {
+                statsBox = document.createElement("div");
+                statsBox.className = "kit-stats";
+                var card = tableEl.closest(".md-card") || controls.shell;
+                card.parentNode.insertBefore(statsBox, card);
+            }
+            return statsBox;
+        }
+        function paintCards(cards) {
+            var box = cardsBox();
+            box.hidden = false;
+            box.classList.add("kit-cards");
+            box.innerHTML = cards.map(function (c) {
+                var on = c.filter && c.filter.value !== "" && String(filters[c.filter.key] || "") === String(c.filter.value);
+                var tag = c.filter ? "button" : "div";
+                return '<' + tag + (c.filter ? ' type="button" data-card-key="' + Kit.esc(c.filter.key) + '" data-card-value="' + Kit.esc(c.filter.value) + '"' : "") +
+                    ' class="kit-stat tone-' + Kit.esc(c.tone || "blue") + (on ? " is-on" : "") + '">' +
+                    '<span class="ic"><i data-lucide="' + Kit.esc(c.icon || "layers") + '"></i></span><span><span class="val">' +
+                    Kit.esc(c.money ? Kit.money(c.value) : Number(c.value || 0).toLocaleString("en-IN")) + '</span><span class="lbl d-block">' + Kit.esc(c.label) + '</span>' +
+                    (c.sub ? '<span class="sub d-block">' + Kit.esc(c.sub) + '</span>' : "") + '</span></' + tag + '>';
+            }).join("");
+            Kit.icons();
+        }
+        function applyCard(key, value) {
+            if (String(filters[key] || "") === value && value !== "") value = "";   /* click the applied card again = clear it */
+            var sel = filterSelects[key];
+            if (sel) {
+                sel.value = value;
+                sel.dispatchEvent(new Event("change", { bubbles: true }));
+                if (sel._globalSelect) sel._globalSelect.refresh();
+            } else {
+                filters[key] = value;
+                table.draw();
+            }
+        }
+        var linkChip = null;
+        function paintLinkChip(label) {
+            if (!label) { if (linkChip) linkChip.hidden = true; return; }
+            if (!linkChip) {
+                linkChip = document.createElement("div");
+                var anchor = statsBox || tableEl.closest(".md-card") || controls.shell;
+                anchor.parentNode.insertBefore(linkChip, anchor);
+            }
+            linkChip.hidden = false;
+            linkChip.innerHTML = '<span class="kit-linkchip"><i data-lucide="filter"></i><span>Showing only ' + Kit.esc(label) + '</span>' +
+                '<a href="' + Kit.esc(location.pathname) + '">Show all</a></span>';
+            Kit.icons();
+        }
+
         /* ---------- stat cards: Total · Active · Inactive (click = status filter) ---------- */
         var statsBox = null;
         function paintStats(st) {
@@ -217,6 +280,8 @@
             Kit.icons();
         }
         tableEl.closest(".md-content, body").addEventListener("click", function (e) {
+            var cardBtn = e.target.closest("[data-card-key]");
+            if (cardBtn && statsBox && statsBox.contains(cardBtn)) { applyCard(cardBtn.getAttribute("data-card-key"), cardBtn.getAttribute("data-card-value")); return; }
             var b = e.target.closest("[data-stat]");
             if (!b || !statsBox || !statsBox.contains(b)) return;
             var sel = filterSelects.status;
@@ -442,8 +507,16 @@
             });
         }
 
+        if (canView) tableEl.classList.add("kit-viewable");
+        if (canView && Kit.param("view")) setTimeout(function () { openView(Kit.param("view")); }, 300);
+
         /* ---------- row events ---------- */
         tableEl.addEventListener("click", function (e) {
+            var firstCell = e.target.closest("tbody td:first-child");
+            if (canView && firstCell && !e.target.closest("button, a, input, label, select, .md-switch")) {
+                var tr = firstCell.closest("tr[data-row-ref]");
+                if (tr) { openView(tr.getAttribute("data-row-ref")); return; }
+            }
             var edit = e.target.closest("[data-edit]");
             if (edit) { openForm(edit.getAttribute("data-edit")); return; }
             var view = e.target.closest("[data-view]");

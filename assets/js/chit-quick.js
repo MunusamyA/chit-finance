@@ -16,6 +16,11 @@
  *   ChitQuick.showReceipt(ref)   — receipt popup with Print.
  *   ChitQuick.enterPrize({ groupRef, onDone })  — one draw: winner(s) + discount, live dividend.
  *   ChitQuick.payPrize({ ref, onDone })          — pay a prize, optionally taking overdue dues off.
+ *
+ *   ChitQuick.toolbar(me, { onDone })  — the same quick buttons on every chit page (Quick collection ·
+ *       Enter prize · Select members · Quick add members), each only when the role may do it.
+ *   ChitQuick.rowLinks(kind, row, me)   — icons that open the related page already filtered
+ *       (member → enrolments / prizes / receipts, group → same, ticket / prize / receipt → member, group).
  */
 (function (window, document) {
     "use strict";
@@ -552,5 +557,76 @@
         }).catch(function (err) { Kit.toastError(err); });
     }
 
-    window.ChitQuick = { addMembers: addMembers, selectMembers: selectMembers, collect: collect, showReceipt: showReceipt, enterPrize: enterPrize, payPrize: payPrize };
+
+    /* ================= 7. Quick buttons + related links (every chit page) ================= */
+    var PAGE = { members: "chit-members.php", groups: "chit-groups.php", tickets: "chit-tickets.php", prizes: "chit-prizes.php", collections: "chit-collections.php" };
+    function can(me, page, action) {
+        var a = (me && me.chit_actions && me.chit_actions[PAGE[page]]) || [];
+        return a.indexOf(action) !== -1;
+    }
+    function opens(me, page) { return !!(me && me.pages && me.pages[PAGE[page]]); }
+
+    /* "Select members" without a group: ask which forming group first. */
+    function pickGroupThenSelect(onDone) {
+        App.api("api/chit-tickets.php?options=1").then(function (res) {
+            var groups = (res.data.groups || []).filter(function (g) { return g.free > 0; });
+            if (!groups.length) { showToast("No group is open for joining. Add a chit group first, or every forming group is full.", { type: "warning" }); return; }
+            var ui = openBox("Which group?", "md", '<label class="form-label fw-semibold" for="pickGroup">Chit group (forming)</label>' + selectHtml("pickGroup", "Choose a group", groups, ""), "Continue");
+            GlobalSelect.init(ui.box.querySelector("#pickGroup"));
+            ui.form.addEventListener("submit", function (e) {
+                e.preventDefault();
+                var ref = ui.box.querySelector("#pickGroup").value;
+                if (!ref) { showToast("Choose a group.", { type: "warning" }); return; }
+                AppModal.close("saved");
+                selectMembers({ groupRef: ref, onDone: onDone });
+            });
+        }).catch(function (err) { Kit.toastError(err); });
+    }
+
+    function toolbar(me, opts) {
+        opts = opts || {};
+        if (!me || me.user.is_platform) return;
+        var bar = Kit.$("#pageActions");
+        if (!bar) return;
+        var done = function () { if (opts.onDone) opts.onDone(); };
+        var items = [
+            { show: can(me, "collections", 2), icon: "indian-rupee", label: "Quick collection", tone: "btn-md", run: function () { collect({ groupRef: opts.groupRef, onDone: done }); } },
+            { show: can(me, "prizes", 2), icon: "trophy", label: "Enter prize", tone: "btn-tone tone-violet", run: function () { enterPrize({ groupRef: opts.groupRef, onDone: done }); } },
+            { show: can(me, "tickets", 2), icon: "user-plus", label: "Select members", tone: "btn-tone tone-teal", run: function () { if (opts.groupRef) selectMembers({ groupRef: opts.groupRef, onDone: done }); else pickGroupThenSelect(done); } },
+            { show: can(me, "members", 2), icon: "users-round", label: "Quick add members", tone: "btn-tone tone-blue", run: function () { addMembers({ onDone: done }); } }
+        ];
+        var wrap = document.createElement("span");
+        wrap.className = "d-inline-flex flex-wrap gap-2 me-2";
+        items.filter(function (i) { return i.show; }).forEach(function (i) {
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "btn " + i.tone;
+            b.innerHTML = '<i data-lucide="' + i.icon + '" class="me-1"></i>' + esc(i.label);
+            b.addEventListener("click", i.run);
+            wrap.appendChild(b);
+        });
+        bar.insertBefore(wrap, bar.firstChild);
+        Kit.icons();
+    }
+
+    function linkIcon(href, icon, title, tone) {
+        return '<a class="btn btn-tone ' + (tone || "tone-slate") + ' btn-icon" href="' + esc(href) + '" title="' + esc(title) + '" aria-label="' + esc(title) + '"><i data-lucide="' + icon + '"></i></a>';
+    }
+    function rowLinks(kind, r, me) {
+        if (!me) return "";
+        var q = function (page, key, ref) { return PAGE[page] + "?" + key + "=" + encodeURIComponent(ref); };
+        var out = "";
+        if (kind === "member" || kind === "group") {
+            var key = kind, ref = r.ref, who = kind === "member" ? "this member" : "this group";
+            if (opens(me, "tickets")) out += linkIcon(q("tickets", key, ref), "ticket", "Enrolments of " + who, "tone-teal");
+            if (opens(me, "prizes")) out += linkIcon(q("prizes", key, ref), "award", "Prizes of " + who, "tone-violet");
+            if (opens(me, "collections")) out += linkIcon(q("collections", key, ref), "receipt", "Receipts of " + who, "tone-blue");
+        } else {
+            if (r.member_ref && opens(me, "members")) out += linkIcon(q("members", "view", r.member_ref), "user-round", "Open member", "tone-blue");
+            if (r.group_ref && opens(me, "groups")) out += linkIcon(q("groups", "view", r.group_ref), "folder-open", "Open group", "tone-teal");
+        }
+        return out;
+    }
+
+    window.ChitQuick = { addMembers: addMembers, selectMembers: selectMembers, collect: collect, showReceipt: showReceipt, enterPrize: enterPrize, payPrize: payPrize,
+        toolbar: toolbar, rowLinks: rowLinks, can: can, pickGroupThenSelect: pickGroupThenSelect };
 })(window, document);

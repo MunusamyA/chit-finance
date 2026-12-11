@@ -25,7 +25,7 @@ Kit.session.then(function (me) {
             { label: "Notes", value: function (r) { return r.notes || "—"; } }
         ],
         rowActions: function (r) {
-            return '<button type="button" class="btn btn-tone tone-violet btn-icon" data-print="' + Kit.esc(r.ref) + '" title="Receipt / print" aria-label="Receipt"><i data-lucide="printer"></i></button>';
+            return ChitQuick.rowLinks("receipt", r, me) + '<button type="button" class="btn btn-tone tone-violet btn-icon" data-print="' + Kit.esc(r.ref) + '" title="Receipt / print" aria-label="Receipt"><i data-lucide="printer"></i></button>';
         },
         columns: [
             { data: "receipt_no", title: "Receipt", render: function (d, t, r) { return t === "display" ? Kit.two(d, Kit.date(r.receipt_date, false)) : d; } },
@@ -46,14 +46,5 @@ Kit.session.then(function (me) {
         var b = e.target.closest("[data-print]");
         if (b) ChitQuick.showReceipt(b.getAttribute("data-print"));
     });
-    if (!platform) {
-        App.api("api/chit-collections.php?datatable=1&draw=0&start=0&length=1").then(function (res) {
-            if ((res.data.allowed_actions || []).indexOf(Kit.A.CREATE) === -1) return;
-            var b = document.createElement("button");
-            b.type = "button"; b.className = "btn btn-md";
-            b.innerHTML = '<i data-lucide="indian-rupee" class="me-1"></i>Quick collection';
-            b.addEventListener("click", function () { ChitQuick.collect({ onDone: function () { crud.reload(); } }); });
-            Kit.$("#pageActions").appendChild(b); Kit.icons();
-        }).catch(function () {});
-    }
+    ChitQuick.toolbar(me, { groupRef: Kit.param("group") || "", onDone: function () { crud.reload(); } });
 });

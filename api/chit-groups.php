@@ -158,7 +158,17 @@ if ($method === 'GET') {
         $_GET['company_id'] = ref_in($_GET, 'company_ref', 'company');
     }
     [$scope, $params] = chit_scope($user, 'g.branch_id', true);
+    $c = chit_one("SELECT COALESCE(SUM(g.group_state = 'forming'), 0) AS forming, COALESCE(SUM(g.group_state = 'running'), 0) AS running,
+                          COALESCE(SUM(g.group_state = 'closed'), 0) AS closed,
+                          COALESCE(SUM(CASE WHEN g.group_state <> 'closed' AND g.status = 1 THEN g.chit_value ELSE 0 END), 0) AS value
+                   FROM chit_groups g WHERE " . $scope, $params);
     json_success('Chit groups loaded.', [
+        'cards' => [
+            chit_card('Forming', $c['forming'] ?? 0, 'hourglass', 'amber', ['group_state', 'forming']),
+            chit_card('Running', $c['running'] ?? 0, 'play', 'green', ['group_state', 'running']),
+            chit_card('Closed', $c['closed'] ?? 0, 'circle-stop', 'grey', ['group_state', 'closed']),
+            chit_card('Chit value (open groups)', $c['value'] ?? 0, 'indian-rupee', 'blue', null, true),
+        ],
         'datatable' => datatable_response([
             'select' => 'g.*, b.branch_name, (SELECT COUNT(*) FROM chit_tickets t WHERE t.group_id = g.id AND t.status = 1) AS filled_tickets',
             'from' => 'chit_groups g JOIN branches b ON b.id = g.branch_id',

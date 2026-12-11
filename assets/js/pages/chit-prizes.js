@@ -11,7 +11,7 @@ Kit.session.then(function (me) {
         editable: false,
         deletable: !platform,
         deleteLabel: function (r) { return "draw " + r.draw_no + " of " + r.group_code + " (all its winners)"; },
-        extra: function () { return platform ? picked : { group_ref: picked.group_ref }; },
+        extra: function () { return platform ? picked : { group_ref: picked.group_ref }; },   /* the Group filter wins over ?group= */
         form: { fields: [] },
         viewFields: [
             { label: "Group", value: function (r) { return r.group_code + " · " + r.group_name; } },
@@ -26,8 +26,8 @@ Kit.session.then(function (me) {
             { label: "Payout", value: function (r) { return r.paid ? "Paid " + Kit.money(r.paid_amount) + " on " + Kit.date(r.paid_on, false) + " by " + r.payout_mode_label + (Number(r.deducted_amount) ? " (dues taken off " + Kit.money(r.deducted_amount) + ")" : "") : "Not paid yet"; } }
         ],
         rowActions: function (r, allowed) {
-            return !platform && !r.paid && allowed.indexOf(Kit.A.UPDATE) !== -1
-                ? '<button type="button" class="btn btn-tone tone-green btn-icon" data-pay="' + Kit.esc(r.ref) + '" title="Pay prize" aria-label="Pay prize"><i data-lucide="hand-coins"></i></button>' : "";
+            return (!platform && !r.paid && allowed.indexOf(Kit.A.UPDATE) !== -1
+                ? '<button type="button" class="btn btn-tone tone-green btn-icon" data-pay="' + Kit.esc(r.ref) + '" title="Pay prize" aria-label="Pay prize"><i data-lucide="hand-coins"></i></button>' : "") + ChitQuick.rowLinks("prize", r, me);
         },
         columns: [
             { data: "group_name", title: "Group", render: function (d, t, r) { return t === "display" ? Kit.two(d, r.group_code + " · Draw " + r.draw_no) : d; } },
@@ -48,14 +48,5 @@ Kit.session.then(function (me) {
         var b = e.target.closest("[data-pay]");
         if (b) ChitQuick.payPrize({ ref: b.getAttribute("data-pay"), onDone: function () { crud.reload(); } });
     });
-    if (!platform) {
-        App.api("api/chit-prizes.php?datatable=1&draw=0&start=0&length=1").then(function (res) {
-            if ((res.data.allowed_actions || []).indexOf(Kit.A.CREATE) === -1) return;
-            var b = document.createElement("button");
-            b.type = "button"; b.className = "btn btn-md";
-            b.innerHTML = '<i data-lucide="trophy" class="me-1"></i>Enter prize';
-            b.addEventListener("click", function () { ChitQuick.enterPrize({ groupRef: picked.group_ref, onDone: function () { crud.reload(); } }); });
-            Kit.$("#pageActions").appendChild(b); Kit.icons();
-        }).catch(function () {});
-    }
+    ChitQuick.toolbar(me, { groupRef: picked.group_ref, onDone: function () { crud.reload(); } });
 });

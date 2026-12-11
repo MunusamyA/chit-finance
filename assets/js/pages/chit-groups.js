@@ -32,13 +32,14 @@ Kit.session.then(function (me) {
         deletable: !platform,   /* only a Forming group with no members */
         deleteLabel: function (r) { return r.group_name + " (" + r.group_code + ")"; },
         rowActions: function (r) {
-            if (platform || !r.status) return "";
+            var links = ChitQuick.rowLinks("group", r, me);
+            if (platform || !r.status) return links;
             if (r.group_state === "running") {
-                return '<button type="button" class="btn btn-tone tone-violet btn-icon" data-prize="' + Kit.esc(r.ref) + '" title="Enter prize" aria-label="Enter prize"><i data-lucide="trophy"></i></button>' +
-                    '<button type="button" class="btn btn-tone tone-green btn-icon" data-collect="' + Kit.esc(r.ref) + '" title="Quick collection" aria-label="Quick collection"><i data-lucide="indian-rupee"></i></button>';
+                return (ChitQuick.can(me, "prizes", 2) ? '<button type="button" class="btn btn-tone tone-violet btn-icon" data-prize="' + Kit.esc(r.ref) + '" title="Enter prize" aria-label="Enter prize"><i data-lucide="trophy"></i></button>' : "") +
+                    (ChitQuick.can(me, "collections", 2) ? '<button type="button" class="btn btn-tone tone-green btn-icon" data-collect="' + Kit.esc(r.ref) + '" title="Quick collection" aria-label="Quick collection"><i data-lucide="indian-rupee"></i></button>' : "") + links;
             }
-            if (r.group_state !== "forming") return "";
-            return '<button type="button" class="btn btn-tone tone-teal btn-icon" aria-label="Select members" data-pick="' + Kit.esc(r.ref) + '" title="Select members"><i data-lucide="user-plus"></i></button>';
+            if (r.group_state !== "forming" || !ChitQuick.can(me, "tickets", 2)) return links;
+            return '<button type="button" class="btn btn-tone tone-teal btn-icon" aria-label="Select members" data-pick="' + Kit.esc(r.ref) + '" title="Select members"><i data-lucide="user-plus"></i></button>' + links;
         },
         columns: [
             { data: "group_name", title: "Group", render: function (d, t, r) { return t === "display" ? Kit.two(d, r.group_code) : d; } },
@@ -93,12 +94,14 @@ Kit.session.then(function (me) {
         }
     });
 
+    ChitQuick.toolbar(me, { onDone: function () { crud.reload(); } });
+
     document.querySelector("#crudTable").addEventListener("click", function (e) {
         var b = e.target.closest("[data-pick]");
         if (b) ChitQuick.selectMembers({ groupRef: b.getAttribute("data-pick"), onDone: function () { crud.reload(); } });
         var p = e.target.closest("[data-prize]");
-        if (p) ChitQuick.enterPrize({ groupRef: p.getAttribute("data-prize") });
+        if (p) ChitQuick.enterPrize({ groupRef: p.getAttribute("data-prize"), onDone: function () { crud.reload(); } });
         var c = e.target.closest("[data-collect]");
-        if (c) ChitQuick.collect({ groupRef: c.getAttribute("data-collect") });
+        if (c) ChitQuick.collect({ groupRef: c.getAttribute("data-collect"), onDone: function () { crud.reload(); } });
     });
 });

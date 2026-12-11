@@ -173,19 +173,31 @@ if ($method === 'GET') {
         $_GET['company_id'] = ref_in($_GET, 'company_ref', 'company');
     }
     [$scope, $params] = chit_scope($user, 'g.branch_id', true);
-    $where = [$scope];
-    if (!empty($_GET['group_ref'])) {
-        $where[] = 't.group_id = :group';
-        $params[':group'] = ref_in($_GET, 'group_ref', 'chit_group');
+    [$linkWhere, $linkParams, $filterLabel] = chit_link_filters($user, 't.member_id', 't.group_id = :g');
+    $base = array_merge([$scope], $linkWhere);
+    $params += $linkParams;
+    $won = 'EXISTS (SELECT 1 FROM chit_prizes p WHERE p.ticket_id = t.id)';
+    $c = chit_one('SELECT COALESCE(SUM(t.status = 1), 0) AS active, COALESCE(SUM(t.status = 1 AND ' . $won . '), 0) AS won,
+                          COALESCE(SUM(t.status = 1 AND NOT ' . $won . '), 0) AS waiting, COALESCE(SUM(t.status = 0), 0) AS removed
+                   FROM ' . TICKET_FROM . ' WHERE ' . implode(' AND ', $base), $params);
+    $where = $base;
+    if (isset($_GET['won']) && in_array($_GET['won'], ['0', '1'], true)) {
+        $where[] = ($_GET['won'] === '1' ? '' : 'NOT ') . $won;
     }
     json_success('Tickets loaded.', [
+        'filter_label' => $filterLabel,
+        'cards' => [
+            chit_card('Tickets', $c['active'] ?? 0, 'ticket', 'blue', ['status', '1']),
+            chit_card('Won prize', $c['won'] ?? 0, 'trophy', 'green', ['won', '1']),
+            chit_card('Waiting for prize', $c['waiting'] ?? 0, 'hourglass', 'amber', ['won', '0']),
+            chit_card('Removed', $c['removed'] ?? 0, 'circle-x', 'grey', ['status', '0']),
+        ],
         'datatable' => datatable_response([
             'select' => TICKET_SELECT,
             'from' => TICKET_FROM,
             'where' => $where, 'params' => $params,
             'search' => ['g.group_code', 'g.group_name', 'm.member_code', 'm.name', 'm.mobile'],
             'filters' => ['status' => 't.status'],
-            'stats' => 't.status',
             'order' => ['group_name' => 'g.group_name', 'ticket_no' => 't.ticket_no', 'member_name' => 'm.name', 'joined_on' => 't.joined_on', 'status' => 't.status'],
             'default_order' => 'g.id DESC, t.ticket_no',
             'map' => 'ticket_row',

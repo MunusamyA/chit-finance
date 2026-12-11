@@ -366,3 +366,71 @@ function chit_due_label(array $d): string
     $when = $d['collection_frequency'] === 'monthly' ? date('M Y', strtotime($d['due_date'])) : date('d M Y', strtotime($d['due_date']));
     return $word . ' ' . $d['installment_no'] . ' of ' . $d['installment_count'] . ' (' . $when . ')';
 }
+
+/* =====================================================================
+ * Page helpers: quick-button permissions, stat cards, cross-page filters
+ * ===================================================================== */
+
+/** Action ids per chit page for this user (empty for the platform, which only views). */
+function chit_page_actions(array $user): array
+{
+    $out = [];
+    if (is_platform_user($user)) {
+        return $out;
+    }
+    $stmt = db()->query("SELECT * FROM menus WHERE status = 1 AND menu_path IN ('chit-members.php', 'chit-groups.php', 'chit-tickets.php', 'chit-prizes.php', 'chit-collections.php')");
+    foreach ($stmt->fetchAll() as $menu) {
+        $out[$menu['menu_path']] = effective_actions_for_menu($user, $menu);
+    }
+    return $out;
+}
+
+/**
+ * One stat card. $filter = [key, value] the card applies when clicked (null = not clickable).
+ * $money = show the value as rupees.
+ */
+function chit_card(string $label, $value, string $icon, string $tone, ?array $filter = null, bool $money = false, ?string $sub = null): array
+{
+    return ['label' => $label, 'value' => $money ? round((float) $value, 2) : (int) $value, 'money' => $money, 'icon' => $icon, 'tone' => $tone,
+        'filter' => $filter === null ? null : ['key' => $filter[0], 'value' => (string) $filter[1]], 'sub' => $sub];
+}
+
+/** Run one COUNT/SUM query and return the first row. */
+function chit_one(string $sql, array $params): array
+{
+    $stmt = db()->prepare($sql);
+    $stmt->execute($params);
+    return $stmt->fetch() ?: [];
+}
+
+/**
+ * ?member_ref / ?group_ref coming from a link on another page → [where parts, params, label].
+ * $memberColumn / $groupColumn: SQL that holds the member id / group id in this list (null = not supported).
+ */
+function chit_link_filters(array $user, ?string $memberColumn, ?string $groupColumn): array
+{
+    $where = [];
+    $params = [];
+    $labels = [];
+    $companyId = is_platform_user($user) ? null : (int) $user['company_id'];
+    if ($memberColumn !== null && !empty($_GET['member_ref'])) {
+        $id = ref_in($_GET, 'member_ref', 'chit_member');
+        $where[] = $memberColumn . ' = :link_member';
+        $params[':link_member'] = $id;
+        $m = db()->prepare('SELECT name, member_code FROM chit_members WHERE id = :id' . ($companyId ? ' AND ' . business_branches_sql('branch_id', ':c') : ''));
+        $m->execute([':id' => $id] + ($companyId ? [':c' => $companyId] : []));
+        $row = $m->fetch();
+        $labels[] = $row ? 'Member: ' . $row['name'] . ' (' . $row['member_code'] . ')' : 'Member';
+    }
+    if ($groupColumn !== null && !empty($_GET['group_ref'])) {
+        $id = ref_in($_GET, 'group_ref', 'chit_group');
+        $where[] = str_replace(':g', ':link_group', $groupColumn);
+        $params[':link_group'] = $id;
+        $g = db()->prepare('SELECT group_code, group_name FROM chit_groups WHERE id = :id');
+        $g->execute([':id' => $id]);
+        $row = $g->fetch();
+        $labels[] = $row ? 'Group: ' . $row['group_code'] . ' · ' . $row['group_name'] : 'Group';
+    }
+    return [$where, $params, $labels ? implode(' · ', $labels) : null];
+}
+

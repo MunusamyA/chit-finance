@@ -14,7 +14,7 @@ Kit.session.then(function (me) {
         lockStatus: function () { return platform; },
         deletable: !platform,   /* only members who never held a ticket */
         deleteLabel: function (r) { return r.name + " (" + r.member_code + ")"; },
-        rowActions: function (r) { return platform || !r.ticket_count ? "" : '<button type="button" class="btn btn-tone tone-green btn-icon" data-collect="' + Kit.esc(r.ref) + '" title="Quick collection" aria-label="Quick collection"><i data-lucide="indian-rupee"></i></button>'; },   /* the platform only looks; a business login changes members */
+        rowActions: function (r) { return platform ? ChitQuick.rowLinks("member", r, me) : (r.ticket_count && ChitQuick.can(me, "collections", 2) ? '<button type="button" class="btn btn-tone tone-green btn-icon" data-collect="' + Kit.esc(r.ref) + '" title="Quick collection" aria-label="Quick collection"><i data-lucide="indian-rupee"></i></button>' : "") + ChitQuick.rowLinks("member", r, me); },
         columns: [
             { data: "name", title: "Member", render: function (d, t, r) { return t === "display" ? Kit.two(d, r.member_code + (r.guardian_name ? " · " + r.guardian_name : "")) + (r.is_company ? Kit.pill("Company", "violet") : "") : d; } },
             { data: "mobile", title: "Mobile", orderable: false, render: function (d, t, r) { return t === "display" ? Kit.two(d, r.alt_mobile) : d; } },
@@ -53,16 +53,5 @@ Kit.session.then(function (me) {
         if (b) ChitQuick.collect({ memberRef: b.getAttribute("data-collect") });
     });
 
-    /* Quick add button beside "Add member" (only for logins that may add members). */
-    if (!platform) {
-        App.api("api/chit-members.php?options=1").then(function (res) {
-            if ((res.data.allowed_actions || []).indexOf(Kit.A.CREATE) === -1) return;
-            var b = document.createElement("button");
-            b.type = "button"; b.className = "btn btn-tone tone-teal me-2";
-            b.innerHTML = '<i data-lucide="users-round" class="me-1"></i>Quick add members';
-            b.addEventListener("click", function () { ChitQuick.addMembers({ onDone: function () { crud.reload(); } }); });
-            Kit.$("#pageActions").insertBefore(b, Kit.$("#pageActions").firstChild);
-            Kit.icons();
-        }).catch(function () {});
-    }
+    ChitQuick.toolbar(me, { onDone: function () { crud.reload(); } });
 });

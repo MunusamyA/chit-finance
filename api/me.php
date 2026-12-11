@@ -24,6 +24,7 @@ json_success('Session loaded.', [
     ],
     'sidebar' => sidebar_for_user($user),
     'pages' => user_page_access($user),   /* path => may open; pages not listed (profile.php) are always open */
+    'chit_actions' => chit_page_actions($user),   /* chit page => action ids (2 = add, 3 = edit/pay, 4 = delete) for the quick buttons */
     'subscription' => is_platform_user($user) ? null : branch_subscription_state($branchId),
     'app' => [
         /* own name → business name → platform name → .env */

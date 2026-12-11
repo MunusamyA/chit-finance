@@ -54,6 +54,17 @@ installment 1 on the start date, then every day / week / 2 weeks / month (31 Jan
 Shared code: `include/chit.php` (dues engine: `chit_generate_dues`, `chit_apply_dividend`, `chit_allocate`, `chit_open_dues`),
 `assets/js/chit-quick.js` (`ChitQuick.collect`, `showReceipt`, `enterPrize`, `payPrize`, plus `addMembers`, `selectMembers`).
 
+## Every chit page: quick buttons, cards, links
+- **Quick buttons** on all 5 chit pages (top right): Quick collection · Enter prize · Select members · Quick add members —
+  each only when the role has Add (2) on that page (`me.chit_actions`). `ChitQuick.toolbar(me, {groupRef, onDone})`.
+- **Cards** (click = filter, click again = clear): Members (Total · Active · With dues now · Company), Chit Groups (Forming · Running ·
+  Closed · Chit value), Enrolments (Tickets · Won prize · Waiting · Removed), Prizes (Draws · Prize amount · Paid · Not paid),
+  Collections (Today · This month · All valid · Cancelled). An API returns `cards` and kit-crud paints them (`chit_card()` in include/chit.php).
+- **Row links**: member / group rows → 🎟 enrolments · 🏅 prizes · 🧾 receipts of that member/group; enrolment, prize and receipt
+  rows → 👤 member · 📁 group. They open the page with `?member=` / `?group=` (sent as member_ref / group_ref; a "Showing only …" chip
+  with *Show all*) or `?view=<ref>` (opens the View popup). Clicking the first column of any list opens View.
+- "Today" / "this month" / "due till today" use the app's date (India time), not the database clock.
+
 ## View · Edit · Delete on every list
 Every list row shows 👁 **View** (read-only popup, with related rows such as a group's members), ✏ **Edit** and 🗑 **Delete** —
 each icon only when the role has that action (page → plan → role, set in *Sidebar Menus* / *Permissions*). The server checks again.
