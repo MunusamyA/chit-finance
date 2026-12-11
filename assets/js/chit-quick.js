@@ -443,12 +443,17 @@
         function paintForm() {
             var g = f.group, bid = !f.company_draw && g.method !== "draw";
             if (g.state !== "running") { body().innerHTML = '<div class="alert alert-warning py-2 small">This group is not Running.</div>'; ui.save.disabled = true; return; }
-            if (!f.waiting.length) { body().innerHTML = '<div class="alert alert-success py-2 small">Every ticket of this group has already won.</div>'; ui.save.disabled = true; return; }
+            if (!f.waiting.length) {
+                body().innerHTML = f.company_draw && f.waiting_total
+                    ? '<div class="alert alert-warning py-2 small">"Company takes first draw" is ON for this group, but no ticket in it belongs to a member marked <b>This is the company</b>. Mark the company member in Members (and enrol it), or switch the rule off in the group.</div>'
+                    : '<div class="alert alert-success py-2 small">Every ticket of this group has already won.</div>';
+                ui.save.disabled = true; return;
+            }
             body().innerHTML =
                 '<div class="d-flex flex-wrap gap-2 align-items-center mb-3"><span class="fw-semibold">' + esc(g.code + " · " + g.name) + '</span>' +
-                Kit.pill("Draw " + f.draw_no, "blue") + Kit.pill(f.waiting.length + " of " + g.total + " tickets waiting", "amber") +
+                Kit.pill("Draw " + f.draw_no, "blue") + Kit.pill(f.waiting_total + " of " + g.total + " tickets waiting", "amber") +
                 '<span class="small text-muted">' + esc(g.method_label) + ' · Chit ' + esc(money(g.chit_value)) + ' · Commission ' + g.commission_percent + '%' + (g.max_discount_percent ? ' · Max discount ' + g.max_discount_percent + '%' : "") + '</span></div>' +
-                (f.company_draw ? '<div class="alert alert-info py-2 small">Draw 1 goes to the company: choose the company\'s ticket. No discount, no commission, no dividend.</div>' : "") +
+                (f.company_draw ? '<div class="alert alert-info py-2 small">Draw 1 goes to the company (this group has "Company takes first draw" ON). Only the company\'s ticket is listed. No discount, no commission, no dividend.</div>' : "") +
                 (!f.company_draw && g.method === "draw" ? '<div class="alert alert-info py-2 small">Lucky draw: no bidding. Each winner gives up only the commission.</div>' : "") +
                 '<div class="row g-3 mb-2"><div class="col-md-4"><label class="form-label fw-semibold" for="pzDate">Draw date</label><input class="form-control" type="date" id="pzDate" value="' + esc(todayIso()) + '"' + (f.last_draw_date ? ' min="' + esc(f.last_draw_date) + '"' : "") + '></div></div>' +
                 '<table class="table align-middle mb-2"><thead><tr><th>Winner ticket</th>' + (bid ? '<th style="width:200px">Discount / bid (₹)</th>' : "") + '<th class="text-end" style="width:160px">Prize</th><th style="width:44px"></th></tr></thead><tbody data-winners></tbody></table>' +

@@ -80,7 +80,24 @@ function group_values(array $d): array
         ':installment_amount' => number_format(round((float) $chitValue / $installments, 2), 2, '.', ''),
         ':selection_method' => $method,
         ':commission_percent' => $commission,
+        ':company_first_prize' => normalize_status($d['company_first_prize'] ?? 0),
     ];
+}
+
+/** Draws already saved for a group. */
+function group_draw_count(int $groupId): int
+{
+    $stmt = db()->prepare('SELECT COUNT(*) FROM chit_draws WHERE group_id = :g');
+    $stmt->execute([':g' => $groupId]);
+    return (int) $stmt->fetchColumn();
+}
+
+/** Active tickets of the group held by a member marked "company". */
+function group_company_tickets(int $groupId): int
+{
+    $stmt = db()->prepare('SELECT COUNT(*) FROM chit_tickets t JOIN chit_members m ON m.id = t.member_id WHERE t.group_id = :g AND t.status = 1 AND m.is_company = 1');
+    $stmt->execute([':g' => $groupId]);
+    return (int) $stmt->fetchColumn();
 }
 
 function group_code_free(int $companyId, string $code, int $exceptId = 0): void
@@ -219,6 +236,12 @@ if ($method === 'PUT') {
     if ($state === 'forming' && $row['group_state'] !== 'forming') {
         json_error('A started group cannot go back to Forming.', 422, ['group_state' => 'Cannot go back.']);
     }
+    if ((int) $params[':company_first_prize'] !== (int) $row['company_first_prize'] && group_draw_count((int) $row['id']) > 0) {
+        json_error('Draw 1 is already done, so "Company takes first draw" cannot change now.', 422, ['company_first_prize' => 'Draw 1 is done.']);
+    }
+    if ($params[':company_first_prize'] === 1 && $state === 'running' && $row['group_state'] === 'forming' && group_company_tickets((int) $row['id']) === 0) {
+        json_error('"Company takes first draw" is ON, but the company has no ticket in this group. Add the company member (marked "This is the company") with Select members first.', 422, ['group_state' => 'Enrol the company first.']);
+    }
 
     $params[':group_state'] = $state;
     $params[':id'] = (int) $row['id'];
@@ -227,7 +250,7 @@ if ($method === 'PUT') {
         'UPDATE chit_groups SET group_name = :group_name, start_date = :start_date, chit_value = :chit_value,
             total_tickets = :total_tickets, collection_frequency = :collection_frequency, installment_count = :installment_count,
             installment_amount = :installment_amount, selection_method = :selection_method,
-            commission_percent = :commission_percent, group_state = :group_state, updated_at = NOW()
+            commission_percent = :commission_percent, company_first_prize = :company_first_prize, group_state = :group_state, updated_at = NOW()
          WHERE id = :id'
     )->execute($params);
     $duesMade = $state === 'running' && $row['group_state'] === 'forming' ? chit_generate_dues((int) $row['id']) : 0;   /* the group starts: every ticket gets its installments */
@@ -249,10 +272,10 @@ if ($method === 'POST') {
     db()->prepare(
         "INSERT INTO chit_groups (branch_id, group_code, group_name, start_date, chit_value, total_tickets,
             collection_frequency, installment_count, installment_amount, selection_method, commission_percent,
-            group_state, status, created_by, created_at, updated_at)
+            company_first_prize, group_state, status, created_by, created_at, updated_at)
          VALUES (:branch_id, :group_code, :group_name, :start_date, :chit_value, :total_tickets,
             :collection_frequency, :installment_count, :installment_amount, :selection_method, :commission_percent,
-            'forming', 1, :created_by, NOW(), NOW())"
+            :company_first_prize, 'forming', 1, :created_by, NOW(), NOW())"
     )->execute($params);
     $id = (int) db()->lastInsertId();
     audit($access, ACTION_CREATE, $id, null, $params);

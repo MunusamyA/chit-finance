@@ -30,6 +30,7 @@ function member_row(array $r): array
         'nominee_relation' => $r['nominee_relation'],
         'nominee_mobile' => $r['nominee_mobile'],
         'notes' => $r['notes'],
+        'is_company' => (int) ($r['is_company'] ?? 0),
         'branch_name' => $r['branch_name'] ?? null,
         'ticket_count' => (int) ($r['ticket_count'] ?? 0),
         'status' => (int) $r['status'],
@@ -67,6 +68,7 @@ function member_values(array $d): array
         ':nominee_relation' => str_or_null($d, 'nominee_relation', 40),
         ':nominee_mobile' => str_or_null($d, 'nominee_mobile', 15),
         ':notes' => str_or_null($d, 'notes', 255),
+        ':is_company' => normalize_status($d['is_company'] ?? 0),
     ];
 }
 
@@ -127,7 +129,7 @@ if ($method === 'GET') {
             'from' => 'chit_members m JOIN branches b ON b.id = m.branch_id',
             'where' => [$scope], 'params' => $params,
             'search' => ['m.member_code', 'm.name', 'm.mobile', 'm.alt_mobile', 'm.city', 'm.guardian_name'],
-            'filters' => ['status' => 'm.status'],
+            'filters' => ['status' => 'm.status', 'is_company' => 'm.is_company'],
             'stats' => 'm.status',
             'order' => ['member_code' => 'm.member_code', 'name' => 'm.name', 'city' => 'm.city', 'status' => 'm.status'],
             'default_order' => 'm.id DESC',
@@ -168,7 +170,7 @@ if ($method === 'PUT') {
             email = :email, date_of_birth = :date_of_birth, occupation = :occupation, address = :address, city = :city,
             pincode = :pincode, id_proof_type = :id_proof_type, id_proof_number = :id_proof_number,
             nominee_name = :nominee_name, nominee_relation = :nominee_relation, nominee_mobile = :nominee_mobile,
-            notes = :notes, updated_at = NOW()
+            notes = :notes, is_company = :is_company, updated_at = NOW()
          WHERE id = :id'
     )->execute($params);
     unset($params[':id']);
@@ -284,10 +286,10 @@ if ($method === 'POST') {
     db()->prepare(
         'INSERT INTO chit_members (branch_id, member_code, name, guardian_name, mobile, alt_mobile, email, date_of_birth,
             occupation, address, city, pincode, id_proof_type, id_proof_number, nominee_name, nominee_relation,
-            nominee_mobile, notes, status, created_by, created_at, updated_at)
+            nominee_mobile, notes, is_company, status, created_by, created_at, updated_at)
          VALUES (:branch_id, :member_code, :name, :guardian_name, :mobile, :alt_mobile, :email, :date_of_birth,
             :occupation, :address, :city, :pincode, :id_proof_type, :id_proof_number, :nominee_name, :nominee_relation,
-            :nominee_mobile, :notes, 1, :created_by, NOW(), NOW())'
+            :nominee_mobile, :notes, :is_company, 1, :created_by, NOW(), NOW())'
     )->execute($params);
     $id = (int) db()->lastInsertId();
     audit($access, ACTION_CREATE, $id, null, $params);

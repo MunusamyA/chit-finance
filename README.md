@@ -35,7 +35,9 @@ installment 1 on the start date, then every day / week / 2 weeks / month (31 Jan
 - Prize = chit value − discount. Commission = commission % of chit value. Dividend = discount − commission.
 - The draw's dividends ÷ all tickets (winner too) are taken off every ticket's **next due** after the draw date.
   If every due is already paid (advance), it is kept as **credit** (shown in Quick collection).
-- Draw 1 of a group with "company takes first prize": one ticket, no discount, no commission, no dividend.
+- **Company takes first draw** is a per-group switch (Add / Edit chit group, OFF by default; changeable until Draw 1 is saved).
+  When ON, the company must hold a ticket: mark a member "This is the company" (Members → Edit) and enrol it. The group cannot start
+  without that ticket, and Draw 1 lists only the company's ticket: full chit value, no discount, no commission, no dividend.
 - Lucky draw groups: no bidding; each winner gives up only the commission.
 - Discount must be ≥ commission and ≤ the max-discount cap (when set). A ticket wins only once.
 - 💸 **Pay prize**: date, mode, reference; optionally takes this ticket's overdue dues off the prize (saved as a "From prize" receipt).

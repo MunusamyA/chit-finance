@@ -16,7 +16,7 @@ Kit.session.then(function (me) {
         deleteLabel: function (r) { return r.name + " (" + r.member_code + ")"; },
         rowActions: function (r) { return platform || !r.ticket_count ? "" : '<button type="button" class="btn btn-tone tone-green btn-icon" data-collect="' + Kit.esc(r.ref) + '" title="Quick collection" aria-label="Quick collection"><i data-lucide="indian-rupee"></i></button>'; },   /* the platform only looks; a business login changes members */
         columns: [
-            { data: "name", title: "Member", render: function (d, t, r) { return t === "display" ? Kit.two(d, r.member_code + (r.guardian_name ? " · " + r.guardian_name : "")) : d; } },
+            { data: "name", title: "Member", render: function (d, t, r) { return t === "display" ? Kit.two(d, r.member_code + (r.guardian_name ? " · " + r.guardian_name : "")) + (r.is_company ? Kit.pill("Company", "violet") : "") : d; } },
             { data: "mobile", title: "Mobile", orderable: false, render: function (d, t, r) { return t === "display" ? Kit.two(d, r.alt_mobile) : d; } },
             { data: "city", title: "City", render: function (d, t) { return t === "display" ? Kit.esc(d || "—") : d; } },
             { data: "nominee_name", title: "Nominee", orderable: false, render: function (d, t, r) { return t === "display" ? (d ? Kit.two(d, r.nominee_relation) : "—") : d; } },
@@ -42,7 +42,8 @@ Kit.session.then(function (me) {
                 { name: "nominee_name", label: "Nominee name", maxlength: 120 },
                 { name: "nominee_relation", label: "Nominee relation", maxlength: 40, placeholder: "Wife, son, mother…" },
                 { name: "nominee_mobile", label: "Nominee mobile", validation: "mobile", maxlength: 10 },
-                { name: "notes", label: "Notes", type: "textarea", maxlength: 255 }
+                { name: "notes", label: "Notes", type: "textarea", maxlength: 255 },
+                { name: "is_company", label: "This is the company (foreman). Its ticket takes Draw 1 in groups with \"Company takes first draw\".", type: "switch", default: 0, col: "col-12" }
             ]
         }
     });

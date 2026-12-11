@@ -46,6 +46,23 @@ foreach ($statements as $statement) {
 }
 echo $created ? "  {$created} new table(s)." . PHP_EOL : "  ✓ all tables already exist" . PHP_EOL;
 
+/* Columns added by newer versions (each added once). */
+$addColumns = [
+    'chit_members' => ['is_company' => "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = this member is the company / foreman' AFTER notes"],   /* 12 Dec 2026 */
+];
+foreach ($addColumns as $table => $columns) {
+    foreach ($columns as $column => $definition) {
+        $has = $pdo->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c');
+        $has->execute([':t' => $table, ':c' => $column]);
+        if (!$has->fetchColumn()) {
+            $pdo->exec('ALTER TABLE `' . $table . '` ADD COLUMN `' . $column . '` ' . $definition);
+            echo "  ✓ added column {$table}.{$column}" . PHP_EOL;
+        }
+    }
+}
+/* New groups: company first draw is OFF unless switched on in the form (12 Dec 2026). Existing groups keep their setting. */
+$pdo->exec('ALTER TABLE chit_groups ALTER company_first_prize SET DEFAULT 0');
+
 /* Column changes for databases created by an earlier version.
    chit_groups.draw_count / winners_per_draw (12 Dec 2026): winners are now decided at each draw. */
 $dropColumns = ['chit_groups' => ['draw_count', 'winners_per_draw']];

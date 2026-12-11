@@ -15,6 +15,8 @@ Kit.session.then(function (me) {
         if (value && inst) lines.push("Each ticket pays <b>" + Kit.esc(Kit.money(Kit.round2(value / inst))) + "</b> per installment, " + inst + " times.");
         if (value && com) lines.push("Company commission each draw: <b>" + Kit.esc(Kit.money(Kit.round2(value * com / 100))) + "</b>.");
         if (tickets) lines.push("Every ticket wins once → " + tickets + " prizes in total. How many win at each draw is decided at the draw.");
+        var cf = form.elements.company_first_prize;
+        if (cf && cf.checked) lines.push("<b>Company takes first draw:</b> enrol the company member (Members → \"This is the company\") as one of the " + (tickets || "") + " tickets. Draw 1 gives that ticket the full chit value, no commission, no dividend.");
         box.innerHTML = lines.length ? lines.map(function (l) { return "<div>" + l + "</div>"; }).join("") : '<span class="text-muted">Fill chit value and installments to see what each ticket pays.</span>';
     }
 
@@ -64,6 +66,7 @@ Kit.session.then(function (me) {
                 { name: "installment_count", label: "Number of installments", required: true, validation: "integer", maxlength: 4, placeholder: "20" },
                 { name: "selection_method", label: "Winner selected by", type: "select", required: true, default: "auction", options: function (ctx) { return ctx.options.selection_methods; } },
                 { name: "commission_percent", label: "Commission %", required: true, validation: "decimal", maxlength: 6, default: "5" },
+                { name: "company_first_prize", label: "Company takes first draw (no auction)", type: "switch", default: 0, col: "col-12" },
                 { name: "group_state", label: "Group state", type: "select", required: true, editOnly: true, options: function (ctx) { return ctx.options.group_states; } }
             ],
             onOpen: function (form, ctx) {
@@ -75,7 +78,7 @@ Kit.session.then(function (me) {
                 if (ctx.record && ctx.record.group_state !== "forming") {
                     var note = document.createElement("div");
                     note.className = "col-12 small text-muted";
-                    note.textContent = "This group has started: only the name and state can change.";
+                    note.textContent = "This group has started: only the name and state can change (and \"Company takes first draw\" until Draw 1 is done).";
                     row.insertBefore(note, row.firstChild);
                 }
                 form.addEventListener("input", function () { paintSummary(form); });

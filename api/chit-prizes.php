@@ -70,12 +70,12 @@ function prize_find(array $user, int $id): array
 }
 
 /** Tickets of a group that have not won yet: [{ref, label}] */
-function prize_waiting_tickets(int $groupId): array
+function prize_waiting_tickets(int $groupId, bool $companyOnly = false): array
 {
     $stmt = db()->prepare(
-        'SELECT t.id, t.ticket_no, m.name, m.member_code, m.mobile FROM chit_tickets t JOIN chit_members m ON m.id = t.member_id
-         WHERE t.group_id = :g AND t.status = 1 AND NOT EXISTS (SELECT 1 FROM chit_prizes p WHERE p.ticket_id = t.id)
-         ORDER BY t.ticket_no'
+        'SELECT t.id, t.ticket_no, m.name, m.member_code, m.mobile, m.is_company FROM chit_tickets t JOIN chit_members m ON m.id = t.member_id
+         WHERE t.group_id = :g AND t.status = 1 AND NOT EXISTS (SELECT 1 FROM chit_prizes p WHERE p.ticket_id = t.id)'
+        . ($companyOnly ? ' AND m.is_company = 1' : '') . ' ORDER BY t.ticket_no'
     );
     $stmt->execute([':g' => $groupId]);
     return $stmt->fetchAll();
@@ -115,7 +115,9 @@ if ($method === 'GET') {
         $last->execute([':g' => (int) $group['id']]);
         $l = $last->fetch();
         $drawNo = (int) $l['n'] + 1;
-        $waiting = prize_waiting_tickets((int) $group['id']);
+        $companyDraw = $drawNo === 1 && (int) $group['company_first_prize'] === 1;
+        $waitingAll = prize_waiting_tickets((int) $group['id']);
+        $waiting = $companyDraw ? array_values(array_filter($waitingAll, function ($t) { return (int) $t['is_company'] === 1; })) : $waitingAll;
         json_success('Draw loaded.', [
             'group' => [
                 'ref' => ref_out('chit_group', $group['id']), 'code' => $group['group_code'], 'name' => $group['group_name'],
@@ -126,7 +128,8 @@ if ($method === 'GET') {
             ],
             'draw_no' => $drawNo,
             'last_draw_date' => $l['d'],
-            'company_draw' => $drawNo === 1 && (int) $group['company_first_prize'] === 1,
+            'company_draw' => $companyDraw,
+            'waiting_total' => count($waitingAll),
             'waiting' => array_map(function ($t) {
                 return ['value' => ref_out('chit_ticket', $t['id']), 'label' => '#' . $t['ticket_no'] . ' · ' . $t['name'] . ' · ' . $t['member_code'] . ' · ' . $t['mobile']];
             }, $waiting),
@@ -244,6 +247,13 @@ if ($method === 'POST') {
     if ($companyDraw && count($winners) !== 1) {
         prize_fail('Draw 1 goes to the company: choose exactly one ticket (the company\'s ticket).');
     }
+    $waitingTotal = count($waiting);
+    if ($companyDraw) {
+        $waiting = array_filter($waiting, function ($t) { return (int) $t['is_company'] === 1; });   /* only the company's own ticket can take draw 1 */
+        if (!$waiting) {
+            prize_fail('"Company takes first draw" is ON for this group, but the company has no ticket in it. Switch it off in the group, or enrol the company member.');
+        }
+    }
     if (count($winners) > count($waiting)) {
         prize_fail('Only ' . count($waiting) . ' ticket(s) are still waiting for a prize.');
     }
@@ -259,7 +269,7 @@ if ($method === 'POST') {
             continue;
         }
         if (!isset($waiting[$ticketId])) {
-            $errors['winners.' . $i . '.ticket_ref'] = 'This ticket has already won or is not in the group.';
+            $errors['winners.' . $i . '.ticket_ref'] = $companyDraw ? 'Draw 1 is the company\'s: choose the company\'s ticket.' : 'This ticket has already won or is not in the group.';
             continue;
         }
         if (isset($rows[$ticketId])) {
@@ -317,7 +327,7 @@ if ($method === 'POST') {
     chit_apply_dividend($drawId, (int) $group['id'], $drawDate, $perTicket);
     db()->commit();
     audit($access, ACTION_CREATE, $drawId, null, ['group_id' => (int) $group['id'], 'draw_no' => $drawNo, 'draw_date' => $drawDate, 'winners' => $rows, 'dividend_per_ticket' => $perTicket], null, (int) $group['branch_id']);
-    $left = count($waiting) - count($rows);
+    $left = $waitingTotal - count($rows);
     json_success('Draw ' . $drawNo . ' saved for ' . $group['group_code'] . '. ' .
         ($perTicket > 0 ? 'Dividend ₹' . number_format($perTicket, 2) . ' per ticket taken off the next due. ' : '') .
         ($left > 0 ? $left . ' ticket(s) still waiting.' : 'Every ticket has now won.'), ['draw_no' => $drawNo], 201);
