@@ -97,7 +97,24 @@ if ($method === 'GET') {
 
     if (isset($_GET['ref'])) {
         $row = chit_find($user, 'chit_members', ref_in($_GET, 'ref', 'chit_member'), 'Member');
-        json_success('Member loaded.', ['record' => member_row($row), 'allowed_actions' => $access['actions']]);
+        $out = ['record' => member_row($row), 'allowed_actions' => $access['actions']];
+        if (isset($_GET['view'])) {   /* View popup: the groups this member is in */
+            $stmt = db()->prepare(
+                'SELECT g.group_code, g.group_name, g.group_state, t.ticket_no, t.joined_on, t.status
+                 FROM chit_tickets t JOIN chit_groups g ON g.id = t.group_id WHERE t.member_id = :m ORDER BY g.id DESC, t.ticket_no'
+            );
+            $stmt->execute([':m' => (int) $row['id']]);
+            $out['related'] = [[
+                'title' => 'Chit groups and tickets',
+                'columns' => ['Group', 'Ticket', 'Joined', 'Group state', 'Ticket'],
+                'rows' => array_map(function ($t) {
+                    return [$t['group_code'] . ' · ' . $t['group_name'], '#' . $t['ticket_no'], date('d M Y', strtotime($t['joined_on'])),
+                        CHIT_GROUP_STATES[$t['group_state']] ?? $t['group_state'], (int) $t['status'] === 1 ? 'Active' : 'Removed'];
+                }, $stmt->fetchAll()),
+                'empty' => 'Not in any group yet.',
+            ]];
+        }
+        json_success('Member loaded.', $out);
     }
 
     if (is_platform_user($user) && !empty($_GET['company_ref'])) {
@@ -157,6 +174,21 @@ if ($method === 'PUT') {
     unset($params[':id']);
     audit($access, ACTION_UPDATE, (int) $row['id'], member_row($row), $params);
     json_success('Member updated.');
+}
+
+/* Delete: only a member who never held a ticket. Otherwise switch them off. */
+if ($method === 'DELETE') {
+    $access = require_permission(MENU, ACTION_DELETE);
+    chit_require_business_user($access['user']);
+    $row = chit_find($access['user'], 'chit_members', ref_in($data, 'ref', 'chit_member'), 'Member');
+    $used = db()->prepare('SELECT COUNT(*) FROM chit_tickets WHERE member_id = :m');
+    $used->execute([':m' => (int) $row['id']]);
+    if ((int) $used->fetchColumn() > 0) {
+        json_error($row['name'] . ' has (or had) tickets in a chit group, so the record must stay. Switch the member off instead.', 422);
+    }
+    db()->prepare('DELETE FROM chit_members WHERE id = :id')->execute([':id' => (int) $row['id']]);
+    audit($access, ACTION_DELETE, (int) $row['id'], member_row($row), null);
+    json_success('Member ' . $row['member_code'] . ' deleted.');
 }
 
 /*

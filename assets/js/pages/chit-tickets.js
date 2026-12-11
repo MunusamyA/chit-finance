@@ -15,6 +15,18 @@ Kit.session.then(function (me) {
         addable: false,   /* adding is done with "Select members" */
         editable: !platform,
         lockStatus: function (r) { return platform || r.group_state !== "forming"; },
+        deletable: !platform,   /* while the group is Forming */
+        lockDelete: function (r) { return r.group_state !== "forming"; },
+        deleteLabel: function (r) { return "ticket #" + r.ticket_no + " of " + r.member_name + " in " + r.group_code; },
+        viewFields: [
+            { label: "Group", value: function (r) { return r.group_code + " · " + r.group_name; } },
+            { label: "Ticket", value: function (r) { return "#" + r.ticket_no + " of " + r.total_tickets; } },
+            { label: "Member", value: function (r) { return r.member_name + " · " + r.member_code; } },
+            { label: "Mobile", value: function (r) { return r.member_mobile; } },
+            { label: "Joined on", value: function (r) { return Kit.date(r.joined_on, false); } },
+            { label: "Group state", value: function (r) { return { forming: "Forming", running: "Running", closed: "Closed" }[r.group_state] || r.group_state; } },
+            { label: "Notes", value: function (r) { return r.notes || "—"; } }
+        ],
         columns: [
             { data: "group_name", title: "Group", render: function (d, t, r) { return t === "display" ? Kit.two(d, r.group_code + " · " + Kit.money(r.chit_value)) : d; } },
             { data: "ticket_no", title: "Ticket", render: function (d, t, r) { return t === "display" ? Kit.pill("#" + d + " of " + r.total_tickets, "blue") : d; } },

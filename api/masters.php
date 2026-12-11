@@ -104,6 +104,15 @@ if ($method === 'GET') {
 
 $data = request_data();
 
+/* Delete one master record (unit, category, …). */
+if ($method === 'DELETE') {
+    $access = require_permission(MENU, ACTION_DELETE);
+    $row = tenant_find($access['user'], 'masters', ref_in($data, 'ref', 'master'), 'Record');
+    db()->prepare('DELETE FROM masters WHERE id = :id')->execute([':id' => (int) $row['id']]);
+    audit($access, ACTION_DELETE, (int) $row['id'], master_row($row), null, $row['company_id'] === null ? null : (int) $row['company_id']);
+    json_success('"' . $row['name'] . '" deleted.');
+}
+
 if ($method === 'PATCH' && isset($data['order'])) {
     /* drag-and-drop: {type, company_ref?, order: [ref, ref, …]} */
     $access = require_permission(MENU, ACTION_UPDATE);

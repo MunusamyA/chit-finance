@@ -131,6 +131,30 @@ if (in_array($method, ['POST', 'PUT'], true)) {
     validate_or_fail(['role_name' => $name === null ? 'Role name is required.' : null]);
 }
 
+/* Delete: a business role that nobody uses. Plans and platform roles are never deleted here. */
+if ($method === 'DELETE') {
+    if ($kind === 'plan') {
+        json_error('Plans cannot be deleted. Switch the plan off instead.', 422);
+    }
+    $access = require_permission('roles.php', ACTION_DELETE);
+    $role = role_load($access['user'], ref_in($data, 'ref', 'role'), $kind);
+    if ((int) $role['role_type'] !== ROLE_TYPE_BUSINESS) {
+        json_error('Only business roles can be deleted.', 422);
+    }
+    $used = db()->prepare('SELECT COUNT(*) FROM users WHERE role_id = :r');
+    $used->execute([':r' => (int) $role['id']]);
+    $count = (int) $used->fetchColumn();
+    if ($count > 0) {
+        json_error($count . ' user(s) have the role "' . $role['role_name'] . '". Give them another role first, or switch the role off.', 422);
+    }
+    db()->beginTransaction();
+    db()->prepare('DELETE FROM role_permissions WHERE role_id = :r')->execute([':r' => (int) $role['id']]);
+    db()->prepare('DELETE FROM roles WHERE id = :r')->execute([':r' => (int) $role['id']]);
+    db()->commit();
+    audit($access, ACTION_DELETE, (int) $role['id'], role_row($role), null, $role['company_id'] === null ? null : (int) $role['company_id']);
+    json_success('Role "' . $role['role_name'] . '" deleted.');
+}
+
 if ($method === 'PUT') {
     $access = require_permission($menuPath, ACTION_UPDATE);
     $role = role_load($access['user'], ref_in($data, 'ref', 'role'), $kind);

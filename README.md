@@ -27,6 +27,24 @@ Shared script: `assets/js/chit-quick.js` (`ChitQuick.addMembers`, `ChitQuick.sel
 Staff (business roles) see their own branch's groups; branch admins see every branch. Platform logins can only view chit data.
 Next: auctions/draws, collections & receipts, dividend, payouts, reports.
 
+## View · Edit · Delete on every list
+Every list row shows 👁 **View** (read-only popup, with related rows such as a group's members), ✏ **Edit** and 🗑 **Delete** —
+each icon only when the role has that action (page → plan → role, set in *Sidebar Menus* / *Permissions*). The server checks again.
+Delete is **safe delete**: only records never used. Otherwise the message says to switch the record off instead.
+
+| Page | Can be deleted when |
+|---|---|
+| Members | never held a ticket |
+| Chit Groups | still Forming and no members |
+| Enrolments | the group is still Forming |
+| Branches | no users, members, groups, roles or masters; never the Head Office or your own branch |
+| Users | never signed in; never yourself or the Platform Owner |
+| Roles | business role with no users |
+| Masters | always (tenant-checked) |
+
+In a page script: `deletable: true`, `lockDelete(row)`, `deleteLabel(row)`, `view: false`, `viewFields: [...]`. In the API: a `DELETE` handler with
+`require_permission(MENU, ACTION_DELETE)`, and `related` in the `?ref=…&view=1` reply.
+
 ## Updating an existing database
 After pulling new code, run `php tools/upgrade.php` from the project folder. It creates missing tables and adds new menus to the plans
 (your data is not touched; safe to run again). Then tick the new menus for staff roles in *Administration → Permissions*.

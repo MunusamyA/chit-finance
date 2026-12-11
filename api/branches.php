@@ -128,6 +128,36 @@ if ($method === 'PATCH') {
     json_success($access['status'] ? 'Branch activated.' : 'Branch deactivated.');
 }
 
+/* Delete: an empty branch only (no users, members, groups, roles or masters). Head Office stays. */
+if ($method === 'DELETE') {
+    $access = require_permission(MENU, ACTION_DELETE);
+    $row = tenant_find($access['user'], 'branches', ref_in($data, 'ref', 'branch'), 'Branch');
+    if ((int) $row['id'] === (int) $access['user']['branch_id']) {
+        json_error('You cannot delete the branch you are signed in to.', 422);
+    }
+    if ((int) $row['id'] === business_home_branch((int) $row['company_id'])) {
+        json_error('The Head Office (first branch) cannot be deleted.', 422);
+    }
+    $checks = ['users' => 'user(s)', 'chit_members' => 'member(s) registered here', 'chit_groups' => 'chit group(s)', 'roles' => 'role(s) created here', 'masters' => 'master record(s) created here'];
+    foreach ($checks as $table => $label) {
+        $c = db()->prepare('SELECT COUNT(*) FROM ' . $table . ' WHERE branch_id = :b');
+        $c->execute([':b' => (int) $row['id']]);
+        $n = (int) $c->fetchColumn();
+        if ($n > 0) {
+            json_error('Branch ' . $row['branch_name'] . ' still has ' . $n . ' ' . $label . '. Switch the branch off instead.', 422);
+        }
+    }
+    $old = branch_row($row);
+    db()->beginTransaction();
+    foreach (['subscriptions', 'app_settings', 'email_settings', 'number_series'] as $table) {   /* the branch's own settings go with it */
+        db()->prepare('DELETE FROM ' . $table . ' WHERE branch_id = :b')->execute([':b' => (int) $row['id']]);
+    }
+    db()->prepare('DELETE FROM branches WHERE id = :b')->execute([':b' => (int) $row['id']]);
+    db()->commit();
+    audit($access, ACTION_DELETE, (int) $row['id'], $old, null, (int) $row['company_id']);
+    json_success('Branch ' . $row['branch_name'] . ' deleted.');
+}
+
 if ($method === 'PUT') {
     $access = require_permission(MENU, ACTION_UPDATE);
     $user = $access['user'];

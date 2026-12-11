@@ -61,5 +61,10 @@ foreach ($dropColumns as $table => $columns) {
 }
 
 ensure_system_configuration();
+/* One-time permission steps (each runs once). */
+if (kit_add_action_once('upgrade_2026_12_delete_action', ACTION_DELETE,
+        ['chit-members.php', 'chit-groups.php', 'chit-tickets.php', 'masters.php', 'branches.php', 'users.php', 'roles.php'])) {
+    echo "  ✓ Delete permission added to Members, Chit Groups, Enrolments, Masters, Branches, Users, Roles (plans)" . PHP_EOL;
+}
 echo "  ✓ menus and plan permissions are up to date" . PHP_EOL;
 echo "Done. Sign out and sign in again to see new menus." . PHP_EOL;

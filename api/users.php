@@ -201,6 +201,28 @@ if ($method === 'PATCH') {
     json_success($access['status'] ? 'User activated.' : 'User deactivated and signed out.');
 }
 
+/* Delete: only a login that has never been used. A used login is switched off, so its history keeps the name. */
+if ($method === 'DELETE') {
+    $access = require_permission(MENU, ACTION_DELETE);
+    $actor = $access['user'];
+    $row = user_in_my_branch($actor, tenant_find($actor, 'users', ref_in($data, 'ref', 'user'), 'User'));
+    if ((int) $row['id'] === (int) $actor['id']) {
+        json_error('You cannot delete your own login.', 422);
+    }
+    guard_user_change($actor, $row);
+    $owner = db()->prepare("SELECT 1 FROM roles WHERE id = :r AND role_type = 2 AND role_name = 'Platform Owner'");
+    $owner->execute([':r' => (int) $row['role_id']]);
+    if ($owner->fetchColumn()) {
+        json_error('The Platform Owner login cannot be deleted.', 422);
+    }
+    if ($row['last_login_at'] !== null) {
+        json_error($row['name'] . ' has signed in before, so the login must stay for the activity history. Switch it off instead.', 422);
+    }
+    db()->prepare('DELETE FROM users WHERE id = :id')->execute([':id' => (int) $row['id']]);
+    audit($access, ACTION_DELETE, (int) $row['id'], user_row($row), null, $row['company_id'] === null ? null : (int) $row['company_id']);
+    json_success('User ' . $row['username'] . ' deleted.');
+}
+
 if ($method === 'PUT') {
     $access = require_permission(MENU, ACTION_UPDATE);
     $actor = $access['user'];

@@ -11,7 +11,10 @@ Kit.session.then(function (me) {
         extra: function () { return platform ? picked : {}; },
         addable: !platform,
         editable: !platform,
-        lockStatus: function () { return platform; },   /* the platform only looks; a business login changes members */
+        lockStatus: function () { return platform; },
+        deletable: !platform,   /* only members who never held a ticket */
+        lockDelete: function (r) { return r.ticket_count > 0; },
+        deleteLabel: function (r) { return r.name + " (" + r.member_code + ")"; },   /* the platform only looks; a business login changes members */
         columns: [
             { data: "name", title: "Member", render: function (d, t, r) { return t === "display" ? Kit.two(d, r.member_code + (r.guardian_name ? " · " + r.guardian_name : "")) : d; } },
             { data: "mobile", title: "Mobile", orderable: false, render: function (d, t, r) { return t === "display" ? Kit.two(d, r.alt_mobile) : d; } },

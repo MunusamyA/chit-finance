@@ -8,6 +8,8 @@ Kit.session.then(function (me) {
         optionsUrl: "api/branches.php?options=1",
         exportTitle: "Branches",
         extra: function () { return platform ? picked : {}; },
+        deletable: true,   /* empty branches only; Head Office and your own branch stay */
+        lockDelete: function (r) { return r.user_count > 0 || r.branch_code === "HO"; },
         columns: [
             { data: "branch_name", title: "Branch", render: function (d, t, r) { return t === "display" ? Kit.two(d, r.branch_code + (platform ? " · " + r.company_name : "")) : d; } },
             { data: "plan_name", title: "Plan", orderable: false, render: function (d, t) { return t === "display" ? (d ? Kit.pill(d, "teal") : "—") : d; } },

@@ -490,6 +490,7 @@ function validate_branch_role_permissions(int $branchId, array $permissions): ar
 function kit_menu_definitions(): array
 {
     $list = '1,2,3,5,6,7,8,9,27,28';
+    $listDel = '1,2,3,4,5,6,7,8,9,27,28';   /* same + Delete (4) */
     return [
         ['parent' => null, 'name' => 'Dashboard', 'path' => 'index.php', 'icon' => 'layout-dashboard', 'actions' => '1', 'sort' => 1],
 
@@ -500,16 +501,16 @@ function kit_menu_definitions(): array
         ['parent' => 'platform', 'name' => 'Action Master', 'path' => 'actions.php', 'icon' => 'list-checks', 'actions' => '1,2,3,27,28', 'sort' => 9, 'platform_only' => true],
 
         ['parent' => null, 'name' => 'Chit Fund', 'path' => 'chit', 'icon' => 'hand-coins', 'actions' => '1', 'sort' => 10],
-        ['parent' => 'chit', 'name' => 'Members', 'path' => 'chit-members.php', 'icon' => 'users-round', 'actions' => $list, 'sort' => 11],
-        ['parent' => 'chit', 'name' => 'Chit Groups', 'path' => 'chit-groups.php', 'icon' => 'layers', 'actions' => $list, 'sort' => 12],
-        ['parent' => 'chit', 'name' => 'Enrolments', 'path' => 'chit-tickets.php', 'icon' => 'ticket', 'actions' => $list, 'sort' => 13],
+        ['parent' => 'chit', 'name' => 'Members', 'path' => 'chit-members.php', 'icon' => 'users-round', 'actions' => $listDel, 'sort' => 11],
+        ['parent' => 'chit', 'name' => 'Chit Groups', 'path' => 'chit-groups.php', 'icon' => 'layers', 'actions' => $listDel, 'sort' => 12],
+        ['parent' => 'chit', 'name' => 'Enrolments', 'path' => 'chit-tickets.php', 'icon' => 'ticket', 'actions' => $listDel, 'sort' => 13],
 
-        ['parent' => null, 'name' => 'Masters', 'path' => 'masters.php', 'icon' => 'database', 'actions' => $list, 'sort' => 20],
+        ['parent' => null, 'name' => 'Masters', 'path' => 'masters.php', 'icon' => 'database', 'actions' => $listDel, 'sort' => 20],
 
         ['parent' => null, 'name' => 'Administration', 'path' => 'administration', 'icon' => 'settings', 'actions' => '1', 'sort' => 90],
-        ['parent' => 'administration', 'name' => 'Branches', 'path' => 'branches.php', 'icon' => 'map-pin', 'actions' => $list, 'sort' => 91],
-        ['parent' => 'administration', 'name' => 'Users', 'path' => 'users.php', 'icon' => 'users', 'actions' => $list, 'sort' => 92],
-        ['parent' => 'administration', 'name' => 'Roles', 'path' => 'roles.php', 'icon' => 'shield', 'actions' => '1,2,3,27,28', 'sort' => 93],
+        ['parent' => 'administration', 'name' => 'Branches', 'path' => 'branches.php', 'icon' => 'map-pin', 'actions' => $listDel, 'sort' => 91],
+        ['parent' => 'administration', 'name' => 'Users', 'path' => 'users.php', 'icon' => 'users', 'actions' => $listDel, 'sort' => 92],
+        ['parent' => 'administration', 'name' => 'Roles', 'path' => 'roles.php', 'icon' => 'shield', 'actions' => '1,2,3,4,27,28', 'sort' => 93],
         ['parent' => 'administration', 'name' => 'Permissions', 'path' => 'permissions.php', 'icon' => 'key-round', 'actions' => '1,53', 'sort' => 94],
         ['parent' => 'administration', 'name' => 'Settings', 'path' => 'settings.php', 'icon' => 'sliders-horizontal', 'actions' => '1,47,48,50,51', 'sort' => 95],
         ['parent' => 'administration', 'name' => 'Activity Log', 'path' => 'activity-log.php', 'icon' => 'history', 'actions' => '1,46,5,6,7,8,9', 'sort' => 96],
@@ -523,9 +524,9 @@ function kit_plan_definitions(): array
 {
     return [
         'Basic' => [
-            'index.php' => '1', 'masters.php' => '1,2,3,27,28', 'administration' => '1',
-            'chit' => '1', 'chit-members.php' => '1,2,3,6,7,8,9,27,28', 'chit-groups.php' => '1,2,3,6,7,8,9,27,28', 'chit-tickets.php' => '1,2,3,6,7,8,9,27,28',
-            'branches.php' => '1,3', 'users.php' => '1,2,3,27,28', 'roles.php' => '1,2,3,27,28',
+            'index.php' => '1', 'masters.php' => '1,2,3,4,27,28', 'administration' => '1',
+            'chit' => '1', 'chit-members.php' => '1,2,3,4,6,7,8,9,27,28', 'chit-groups.php' => '1,2,3,4,6,7,8,9,27,28', 'chit-tickets.php' => '1,2,3,4,6,7,8,9,27,28',
+            'branches.php' => '1,3', 'users.php' => '1,2,3,4,27,28', 'roles.php' => '1,2,3,4,27,28',
             'permissions.php' => '1,53', 'settings.php' => '1,47,51', 'subscriptions.php' => '1',
         ],
         'Medium' => 'all',
@@ -588,6 +589,65 @@ function ensure_system_configuration(): void
         }
     }
     ensure_platform_owner_permissions();
+}
+
+/**
+ * Give EXISTING menus and plan grants an action that was added later (e.g. Delete).
+ * Runs once per $marker (stored in app_settings), so a platform owner who later removes
+ * the action from a plan or menu is not overruled by the next upgrade.
+ *   $paths = menu paths; plans get the action only where their definition has it.
+ */
+function kit_add_action_once(string $marker, int $actionId, array $paths): bool
+{
+    $pdo = db();
+    $done = $pdo->prepare('SELECT 1 FROM app_settings WHERE branch_id IS NULL AND setting_key = :k');
+    $done->execute([':k' => $marker]);
+    if ($done->fetchColumn()) {
+        return false;
+    }
+    $plans = kit_plan_definitions();
+    $defs = [];
+    foreach (kit_menu_definitions() as $def) {
+        $defs[$def['path']] = $def;
+    }
+    foreach ($paths as $path) {
+        $menu = $pdo->prepare('SELECT id, available_action_ids FROM menus WHERE menu_path = :p');
+        $menu->execute([':p' => $path]);
+        $m = $menu->fetch();
+        if (!$m) {
+            continue;
+        }
+        $ids = normalize_csv_ids($m['available_action_ids']);
+        if (!in_array($actionId, $ids, true)) {
+            $ids[] = $actionId;
+            $pdo->prepare('UPDATE menus SET available_action_ids = :a, updated_at = NOW() WHERE id = :id')
+                ->execute([':a' => csv_ids($ids), ':id' => (int) $m['id']]);
+        }
+        foreach ($plans as $planName => $plan) {
+            $planActions = $plan === 'all' ? csv_ids($defs[$path]['actions'] ?? '') : ($plan[$path] ?? '');
+            if (!in_array($actionId, normalize_csv_ids((string) $planActions), true)) {
+                continue;
+            }
+            $grant = $pdo->prepare(
+                'SELECT rp.id, rp.action_ids FROM role_permissions rp JOIN roles r ON r.id = rp.role_id
+                 WHERE r.branch_id IS NULL AND r.role_type = 1 AND r.role_name = :n AND rp.menu_id = :m'
+            );
+            $grant->execute([':n' => $planName, ':m' => (int) $m['id']]);
+            foreach ($grant->fetchAll() as $g) {
+                $have = normalize_csv_ids($g['action_ids']);
+                if (!in_array($actionId, $have, true)) {
+                    $have[] = $actionId;
+                    $pdo->prepare('UPDATE role_permissions SET action_ids = :a, updated_at = NOW() WHERE id = :id')
+                        ->execute([':a' => csv_ids($have), ':id' => (int) $g['id']]);
+                }
+            }
+        }
+    }
+    $pdo->prepare('INSERT INTO app_settings (branch_id, setting_key, setting_value, description, created_at, updated_at)
+                   VALUES (NULL, :k, :v, :d, NOW(), NOW())')
+        ->execute([':k' => $marker, ':v' => date('Y-m-d H:i:s'), ':d' => 'Upgrade step done (do not delete)']);
+    ensure_platform_owner_permissions();
+    return true;
 }
 
 function kit_ensure_role(PDO $pdo, string $name, int $type): int

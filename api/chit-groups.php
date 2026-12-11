@@ -118,7 +118,23 @@ if ($method === 'GET') {
     if (isset($_GET['ref'])) {
         $row = chit_find($user, 'chit_groups', ref_in($_GET, 'ref', 'chit_group'), 'Chit group');
         $row['filled_tickets'] = group_active_tickets((int) $row['id']);
-        json_success('Chit group loaded.', ['record' => group_row($row), 'allowed_actions' => $access['actions']]);
+        $out = ['record' => group_row($row), 'allowed_actions' => $access['actions']];
+        if (isset($_GET['view'])) {   /* View popup: who holds which ticket */
+            $stmt = db()->prepare(
+                'SELECT t.ticket_no, m.name, m.member_code, m.mobile, t.joined_on FROM chit_tickets t JOIN chit_members m ON m.id = t.member_id
+                 WHERE t.group_id = :g AND t.status = 1 ORDER BY t.ticket_no'
+            );
+            $stmt->execute([':g' => (int) $row['id']]);
+            $out['related'] = [[
+                'title' => 'Members (' . $row['filled_tickets'] . ' of ' . $row['total_tickets'] . ' tickets filled)',
+                'columns' => ['Ticket', 'Member', 'Mobile', 'Joined'],
+                'rows' => array_map(function ($t) {
+                    return ['#' . $t['ticket_no'], $t['name'] . ' · ' . $t['member_code'], $t['mobile'], date('d M Y', strtotime($t['joined_on']))];
+                }, $stmt->fetchAll()),
+                'empty' => 'No members yet. Use Select members.',
+            ]];
+        }
+        json_success('Chit group loaded.', $out);
     }
 
     if (is_platform_user($user) && !empty($_GET['company_ref'])) {
@@ -153,6 +169,26 @@ if ($method === 'PATCH') {
     set_status('chit_groups', (int) $row['id'], $access['status']);
     audit($access, $access['status'] ? ACTION_ACTIVATE : ACTION_DEACTIVATE, (int) $row['id'], null, ['status' => $access['status']], null, (int) $row['branch_id']);
     json_success($access['status'] ? 'Chit group activated.' : 'Chit group deactivated.');
+}
+
+/* Delete: only a Forming group with no members. Otherwise switch it off (or close it). */
+if ($method === 'DELETE') {
+    $access = require_permission(MENU, ACTION_DELETE);
+    chit_require_business_user($access['user']);
+    $row = chit_find($access['user'], 'chit_groups', ref_in($data, 'ref', 'chit_group'), 'Chit group');
+    if ($row['group_state'] !== 'forming') {
+        json_error('Group ' . $row['group_code'] . ' has started, so it cannot be deleted.', 422);
+    }
+    $filled = group_active_tickets((int) $row['id']);
+    if ($filled > 0) {
+        json_error('Group ' . $row['group_code'] . ' has ' . $filled . ' member ticket(s). Remove them in Enrolments first, or switch the group off.', 422);
+    }
+    db()->beginTransaction();
+    db()->prepare('DELETE FROM chit_tickets WHERE group_id = :g')->execute([':g' => (int) $row['id']]);   /* only removed seats are left */
+    db()->prepare('DELETE FROM chit_groups WHERE id = :id')->execute([':id' => (int) $row['id']]);
+    db()->commit();
+    audit($access, ACTION_DELETE, (int) $row['id'], group_row($row), null, null, (int) $row['branch_id']);
+    json_success('Chit group ' . $row['group_code'] . ' deleted.');
 }
 
 if ($method === 'PUT') {

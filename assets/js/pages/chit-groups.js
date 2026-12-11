@@ -27,6 +27,9 @@ Kit.session.then(function (me) {
         addable: !platform,
         editable: !platform,
         lockStatus: function (r) { return platform || r.group_state === "running"; },
+        deletable: !platform,   /* only a Forming group with no members */
+        lockDelete: function (r) { return r.group_state !== "forming" || r.filled_tickets > 0; },
+        deleteLabel: function (r) { return r.group_name + " (" + r.group_code + ")"; },
         rowActions: function (r) {
             if (platform || r.group_state !== "forming" || !r.status) return "";
             return '<button type="button" class="btn btn-tone tone-teal" data-pick="' + Kit.esc(r.ref) + '" title="Select members"><i data-lucide="user-plus"></i><span class="btn-label">Select members</span></button>';

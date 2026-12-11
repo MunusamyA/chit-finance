@@ -34,6 +34,9 @@ Kit.session.then(function (me) {
         exportTitle: "Users",
         extra: function () { return platform ? picked : {}; },
         lockStatus: function (r) { return r.username === me.user.username; },
+        deletable: true,   /* only logins never used; a used login is switched off */
+        lockDelete: function (r) { return r.username === me.user.username || !!r.last_login_at; },
+        deleteLabel: function (r) { return r.name + " (" + r.username + ")"; },
         columns: [
             { data: "name", title: "Name", render: function (d, t, r) { return t === "display" ? Kit.two(d, "@" + r.username) : d; } },
             { data: "role_name", title: "Role", render: function (d, t, r) { return t === "display" ? Kit.pill(r.role_type === 1 ? "Branch admin" : d, r.role_type === 1 ? "teal" : r.role_type === 2 ? "violet" : "blue") : d; } },

@@ -12,6 +12,8 @@ Kit.session.then(function (me) {
         exportTitle: "Roles",
         lockStatus: function (r) { return r.is_system; },
         lockEdit: function (r) { return r.is_system; },
+        deletable: true,   /* business roles nobody uses; the server explains when it cannot */
+        lockDelete: function (r) { return r.is_system || r.role_type !== 3 || r.user_count > 0; },
         columns: [
             { data: "role_name", title: "Role", render: function (d, t, r) { return t === "display" ? Kit.two(d, platform ? (r.company_name || "Platform team") : null) : d; } },
             { data: "type_label", title: "Type", render: function (d, t, r) { return t === "display" ? Kit.pill(d, r.role_type === 2 ? "violet" : "blue") : d; } },

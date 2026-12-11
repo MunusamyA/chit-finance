@@ -35,6 +35,7 @@ App.api("api/masters.php?types=1").then(function (res) {
         extra: function () { return picked; },
         reorder: { body: function () { return { type: type.key, company_ref: picked.company_ref }; } },
         refQuery: function () { return "type=" + encodeURIComponent(type.key); },
+        deletable: true,
         empty: platform && !picked.company_ref ? "Choose a business to see its records." : "Nothing here yet.",
         columns: (type.has_code ? [{ data: "code", title: "Code" }] : [])
             .concat([{ data: "name", title: type.singular, render: function (d, t) { return t === "display" ? '<span class="fw-semibold">' + Kit.esc(d) + '</span>' : d; } }])

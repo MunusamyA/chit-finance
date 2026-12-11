@@ -19,11 +19,19 @@
  *              options (array or function(ctx) → [{value,label}]), col ("col-md-6" default),
  *              createOnly, editOnly, readonlyOnEdit, uppercase, placeholder, show(ctx) → bool, onChange(value, form, ctx)
  * Status changes save straight away from the switch in the row. Forms keep one Save button.
+ *
+ * Row icons (each one only when the user's role has that action):
+ *   👁 View   — on by default when there is a form (view: false to hide). Read-only popup built from the
+ *              form fields; the API may add  related: [{ title, columns: [..], rows: [[..]] }]  to ?ref=…&view=1.
+ *              viewFields: [{ label, value: fn(record) }] replaces the automatic list.
+ *   ✏ Edit   — needs Update (3).  lockEdit(row) → true hides it for that row.
+ *   🗑 Delete — opt-in: deletable: true  + Delete (4). Sends DELETE {ref}. lockDelete(row) hides it;
+ *              deleteLabel(row) → text in "Delete …?" (default: the row's first column).
  */
 (function (window, document) {
     "use strict";
 
-    var A = { VIEW: 1, CREATE: 2, UPDATE: 3, ACTIVATE: 27, DEACTIVATE: 28 };
+    var A = { VIEW: 1, CREATE: 2, UPDATE: 3, DELETE: 4, ACTIVATE: 27, DEACTIVATE: 28 };
 
     function has(actions, id) { return (actions || []).indexOf(id) !== -1; }
 
@@ -109,11 +117,23 @@
                     ' aria-label="' + (d ? "Active" : "Inactive") + '"><span class="' + (d ? "on" : "off") + '">' + (d ? "Active" : "Inactive") + '</span></label>';
             } });
         }
-        if (cfg.form && cfg.editable !== false) {
+        var canView = cfg.view !== false && !!cfg.form;
+        if (canView || (cfg.form && cfg.editable !== false) || cfg.deletable || cfg.rowActions) {
             cols.push({ data: null, title: "", orderable: false, className: "text-end", render: function (d, t, r) {
-                if (t !== "display" || !has(allowed, A.UPDATE) || (cfg.lockEdit && cfg.lockEdit(r))) return "";
-                return '<div class="md-row-actions"><button type="button" class="btn btn-tone tone-amber btn-icon" data-edit="' + Kit.esc(r.ref) + '" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i><span class="btn-label">Edit</span></button>' +
-                    (cfg.rowActions ? cfg.rowActions(r, allowed) : "") + '</div>';
+                if (t !== "display") return "";
+                var html = "";
+                if (canView && has(allowed, A.VIEW)) {
+                    html += '<button type="button" class="btn btn-tone tone-blue btn-icon" data-view="' + Kit.esc(r.ref) + '" title="View" aria-label="View"><i data-lucide="eye"></i><span class="btn-label">View</span></button>';
+                }
+                if (cfg.form && cfg.editable !== false && has(allowed, A.UPDATE) && !(cfg.lockEdit && cfg.lockEdit(r))) {
+                    html += '<button type="button" class="btn btn-tone tone-amber btn-icon" data-edit="' + Kit.esc(r.ref) + '" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i><span class="btn-label">Edit</span></button>';
+                }
+                if (cfg.deletable && has(allowed, A.DELETE) && !(cfg.lockDelete && cfg.lockDelete(r))) {
+                    var lbl = cfg.deleteLabel ? cfg.deleteLabel(r) : r[cols[0].data];
+                    html += '<button type="button" class="btn btn-tone tone-red btn-icon" data-delete="' + Kit.esc(r.ref) + '" data-delete-label="' + Kit.esc(lbl == null ? "" : lbl) + '" title="Delete" aria-label="Delete"><i data-lucide="trash-2"></i><span class="btn-label">Delete</span></button>';
+                }
+                html += cfg.rowActions ? cfg.rowActions(r, allowed) : "";
+                return html ? '<div class="md-row-actions">' + html + '</div>' : "";
             } });
         }
         tableEl.innerHTML = '<thead><tr>' + cols.map(function (c) { return '<th' + (c.className && c.className.indexOf("text-end") !== -1 ? ' class="text-end"' : "") + (c.title === "" ? ' data-label=""' : "") + '>' + Kit.esc(c.title) + '</th>'; }).join("") + '</tr></thead><tbody></tbody>';
@@ -359,10 +379,77 @@
             }).catch(function (err) { Kit.toastError(err); });
         }
 
+        /* ---------- view: read-only popup ---------- */
+        function shown(f, record, ctx) {
+            var v = f.value ? f.value(record) : record[f.name];
+            if (f.type === "switch") return String(v) === "1" || v === true ? "Yes" : "No";
+            if (v === null || v === undefined || v === "") return "—";
+            if (f.type === "select") {
+                var opts = typeof f.options === "function" ? f.options(ctx) : (f.options || []);
+                var hit = opts.filter(function (o) { return String(o.value !== undefined ? o.value : o.ref) === String(v); })[0];
+                return hit ? (hit.label !== undefined ? hit.label : hit.name) : (record[f.name + "_label"] || v);
+            }
+            if (f.type === "checks" && Array.isArray(v)) return v.join(", ") || "—";
+            if (f.type === "date") return Kit.date(v, false);
+            return v;
+        }
+        function openView(ref) {
+            var load = App.api(cfg.api + "?ref=" + encodeURIComponent(ref) + "&view=1" + (cfg.refQuery ? "&" + cfg.refQuery() : ""));
+            Promise.all([load, loadOptions()]).then(function (r) {
+                var record = r[0].data.record, related = r[0].data.related || [];
+                var ctx = { record: record, options: options, allowed: allowed, crud: api };
+                var rows = cfg.viewFields
+                    ? cfg.viewFields.map(function (vf) { return [vf.label, vf.value(record)]; })
+                    : cfg.form.fields.filter(function (f) { return f.type !== "password" && f.name !== "password" && !f.createOnly && (!f.show || f.show(ctx)); })
+                        .map(function (f) { return [f.label, shown(f, record, ctx)]; });
+                if (record.status !== undefined && cfg.status !== false) rows.push(["Status", Number(record.status) === 1 ? "Active" : "Inactive"]);
+                var box = document.createElement("div");
+                box.className = "app-modal-form hidden";
+                box.innerHTML = '<div class="modal-header"><div class="modal-header-copy"><h2>' + Kit.esc(Title) + ' details</h2></div>' +
+                    '<button class="modal-close" type="button" data-modal-close aria-label="Close"><i data-lucide="x"></i></button></div>' +
+                    '<div class="modal-body"><div class="row g-3">' + rows.map(function (row) {
+                        return '<div class="col-md-6"><div class="small text-muted">' + Kit.esc(row[0]) + '</div><div class="fw-semibold text-break">' + Kit.esc(row[1] == null || row[1] === "" ? "—" : row[1]) + '</div></div>';
+                    }).join("") + '</div>' +
+                    related.map(function (sec) {
+                        return '<div class="mt-4"><div class="fw-semibold mb-2">' + Kit.esc(sec.title) + '</div>' +
+                            (sec.rows && sec.rows.length
+                                ? '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr>' + sec.columns.map(function (c) { return '<th>' + Kit.esc(c) + '</th>'; }).join("") + '</tr></thead><tbody>' +
+                                  sec.rows.map(function (rw) { return '<tr>' + rw.map(function (c) { return '<td>' + Kit.esc(c == null ? "—" : c) + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>'
+                                : '<div class="small text-muted">' + Kit.esc(sec.empty || "Nothing yet.") + '</div>') + '</div>';
+                    }).join("") + '</div>' +
+                    '<div class="modal-footer"><div class="buttons">' +
+                    (cfg.form && cfg.editable !== false && has(allowed, A.UPDATE) && !(cfg.lockEdit && cfg.lockEdit(record)) ? '<button class="btn btn-tone tone-amber" type="button" data-view-edit><i data-lucide="pencil" class="me-1"></i>Edit</button>' : '') +
+                    '<button class="btn gray" type="button" data-modal-close>Close</button></div></div>';
+                document.body.appendChild(box);
+                AppModal.open(box, { size: cfg.viewSize || "lg", onClose: function () { box.remove(); } });
+                Kit.icons();
+                var eb = box.querySelector("[data-view-edit]");
+                if (eb) eb.addEventListener("click", function () { AppModal.close("edit"); openForm(ref); });
+            }).catch(function (err) { Kit.toastError(err); });
+        }
+
+        /* ---------- delete: confirm, then DELETE {ref} ---------- */
+        function askDelete(ref, label) {
+            Kit.confirm({
+                title: "Delete " + title + "?",
+                message: (label ? "Delete " + label + "? " : "") + "This cannot be undone.",
+                okText: "Delete", danger: true
+            }).then(function (yes) {
+                if (!yes) return;
+                App.api(cfg.api, { method: "DELETE", body: Object.assign({ ref: ref }, cfg.patchExtra ? cfg.patchExtra() : {}) })
+                    .then(function (res) { showToast(res.message, { type: "success" }); table.draw(false); if (cfg.onDeleted) cfg.onDeleted(res); })
+                    .catch(function (err) { Kit.toastError(err); });
+            });
+        }
+
         /* ---------- row events ---------- */
         tableEl.addEventListener("click", function (e) {
             var edit = e.target.closest("[data-edit]");
-            if (edit) openForm(edit.getAttribute("data-edit"));
+            if (edit) { openForm(edit.getAttribute("data-edit")); return; }
+            var view = e.target.closest("[data-view]");
+            if (view) { openView(view.getAttribute("data-view")); return; }
+            var del = e.target.closest("[data-delete]");
+            if (del) askDelete(del.getAttribute("data-delete"), del.getAttribute("data-delete-label"));
         });
         tableEl.addEventListener("change", function (e) {
             var sw = e.target.closest("[data-status]");
@@ -379,7 +466,7 @@
                 .finally(function () { sw.disabled = false; });
         });
 
-        var api = { table: table, reload: function () { table.draw(false); }, openForm: openForm, allowed: function () { return allowed; }, options: function () { return options; } };
+        var api = { table: table, reload: function () { table.draw(false); }, openForm: openForm, openView: openView, allowed: function () { return allowed; }, options: function () { return options; } };
         return api;
     };
 

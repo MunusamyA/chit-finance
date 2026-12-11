@@ -222,6 +222,20 @@ if ($method === 'PATCH') {
     json_success($access['status'] ? 'Ticket restored.' : 'Ticket removed from the group. The seat is free again.');
 }
 
+/* Delete: take the seat away while the group is still Forming. */
+if ($method === 'DELETE') {
+    $access = require_permission(MENU, ACTION_DELETE);
+    $user = $access['user'];
+    chit_require_business_user($user);
+    $row = ticket_find($user, ref_in($data, 'ref', 'chit_ticket'));
+    if ($row['group_state'] !== 'forming') {
+        json_error('Group ' . $row['group_code'] . ' has started, so its tickets cannot be deleted. Edit the ticket to move it to another member.', 422);
+    }
+    db()->prepare('DELETE FROM chit_tickets WHERE id = :id')->execute([':id' => (int) $row['id']]);
+    audit($access, ACTION_DELETE, (int) $row['id'], ticket_row($row), null, null, (int) $row['branch_id']);
+    json_success('Ticket #' . $row['ticket_no'] . ' of ' . $row['member_name'] . ' deleted from ' . $row['group_code'] . '.');
+}
+
 if ($method === 'PUT') {
     $access = require_permission(MENU, ACTION_UPDATE);
     $user = $access['user'];
