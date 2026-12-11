@@ -65,6 +65,28 @@ Shared code: `include/chit.php` (dues engine: `chit_generate_dues`, `chit_apply_
   with *Show all*) or `?view=<ref>` (opens the View popup). Clicking the first column of any list opens View.
 - "Today" / "this month" / "due till today" use the app's date (India time), not the database clock.
 
+## Reports (sidebar → Reports)
+One menu per report, so each has its own permission (View · Excel · PDF · Print). All drawn by one screen (`include/report-page.php` +
+`assets/js/pages/report.js`) from `api/reports.php?type=…`. Filters stay in the page address (refresh / bookmark / share keeps them).
+
+| Report | What it answers |
+|---|---|
+| Collection report | Money received in a period: by mode, by staff (day-end cash handover), by group, by day. Opens on Today. |
+| Due list | Who must pay up to a date (default this week, with older overdue) — printable collection sheet with a sign column |
+| Outstanding / overdue | Overdue as of a date, aged 0–30 / 31–60 / 61–90 / 90+, by member and by group |
+| Member statement | One member's passbook: installments, receipts, prizes, credit |
+| Defaulters list | Members with N or more overdue installments, last payment date |
+| Group statement | One group: each installment's due vs collected, draws, members |
+| Auction / draw register | Every draw: winner, discount (and %), commission, dividend, prize, payout |
+| Group status summary | All groups: tickets, won, due till today, collected, overdue, on-time %, unpaid prizes |
+| Prize payout register | Prizes paid (deductions, mode, ref) and not paid yet (money owed) |
+| Commission income | Commission by month and by group (default: this financial year) |
+| Cash book | Money in (receipts) and out (prize payouts) per day and mode, net and cash in hand |
+| Branch summary | Each branch: members, running groups, collected, overdue, unpaid prizes |
+
+Money in = valid receipts except "From prize" (dues taken off a prize: no money came in). Dashboard shows Today's collection,
+Overdue now, Prizes not paid and Running groups (each opens its report / page).
+
 ## View · Edit · Delete on every list
 Every list row shows 👁 **View** (read-only popup, with related rows such as a group's members), ✏ **Edit** and 🗑 **Delete** —
 each icon only when the role has that action (page → plan → role, set in *Sidebar Menus* / *Permissions*). The server checks again.

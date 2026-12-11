@@ -23,6 +23,37 @@ if (is_platform_user($user)) {
 }
 
 $company = (int) $user['company_id'];
+$pages = user_page_access($user);
+/* Chit boxes first (money, clickable), then the kit counts. Dates = the app's date (India time). */
+$today = date('Y-m-d');
+[$rs, $rp] = chit_scope($user, 'r.branch_id', false);
+$t = $pdo->prepare("SELECT COALESCE(SUM(r.amount), 0) AS total, COUNT(*) AS n,
+        COALESCE(SUM(CASE WHEN r.mode = 'cash' THEN r.amount END), 0) AS cash, COALESCE(SUM(CASE WHEN r.mode = 'upi' THEN r.amount END), 0) AS upi,
+        COALESCE(SUM(CASE WHEN r.mode IN ('bank', 'cheque') THEN r.amount END), 0) AS bank
+    FROM chit_receipts r WHERE $rs AND r.status = 1 AND r.mode <> 'prize' AND r.receipt_date = :d");
+$t->execute($rp + [':d' => $today]);
+$tc = $t->fetch();
+[$gs, $gp] = chit_scope($user, 'g.branch_id', true);
+$o = $pdo->prepare("SELECT COALESCE(SUM(GREATEST(d.amount - d.dividend - d.paid_amount, 0)), 0) AS amount, COUNT(DISTINCT t.member_id) AS members
+    FROM chit_dues d JOIN chit_tickets t ON t.id = d.ticket_id JOIN chit_groups g ON g.id = d.group_id
+    WHERE $gs AND t.status = 1 AND d.due_date <= :d AND d.amount - d.dividend - d.paid_amount > 0");
+$o->execute($gp + [':d' => $today]);
+$od = $o->fetch();
+$u = $pdo->prepare("SELECT COALESCE(SUM(p.prize_amount), 0) AS amount, COUNT(*) AS n FROM chit_prizes p JOIN chit_groups g ON g.id = p.group_id WHERE $gs AND p.paid_on IS NULL");
+$u->execute($gp);
+$up = $u->fetch();
+$rg = $pdo->prepare("SELECT COUNT(*) FROM chit_groups g WHERE $gs AND g.group_state = 'running'");
+$rg->execute($gp);
+$chitCards = [
+    ['label' => "Today's collection", 'value' => (float) $tc['total'], 'money' => true, 'icon' => 'indian-rupee', 'tone' => 'green',
+        'sub' => (int) $tc['n'] . ' receipt(s) · Cash ' . number_format((float) $tc['cash'], 0) . ' · UPI ' . number_format((float) $tc['upi'], 0) . ' · Bank ' . number_format((float) $tc['bank'], 0),
+        'href' => !empty($pages['report-collection.php']) ? 'report-collection.php' : (!empty($pages['chit-collections.php']) ? 'chit-collections.php' : null)],
+    ['label' => 'Overdue now', 'value' => (float) $od['amount'], 'money' => true, 'icon' => 'alarm-clock', 'tone' => 'red', 'sub' => (int) $od['members'] . ' member(s)',
+        'href' => !empty($pages['report-outstanding.php']) ? 'report-outstanding.php' : null],
+    ['label' => 'Prizes not paid', 'value' => (float) $up['amount'], 'money' => true, 'icon' => 'hand-coins', 'tone' => 'amber', 'sub' => (int) $up['n'] . ' prize(s)',
+        'href' => !empty($pages['chit-prizes.php']) ? 'chit-prizes.php' : null],
+    ['label' => 'Running groups', 'value' => (int) $rg->fetchColumn(), 'icon' => 'layers', 'tone' => 'blue', 'href' => !empty($pages['chit-groups.php']) ? 'chit-groups.php' : null],
+];
 $count = function (string $sql) use ($pdo, $company): int {
     $stmt = $pdo->prepare($sql);
     $stmt->execute([':c' => $company]);
@@ -43,4 +74,4 @@ $stmt = $pdo->prepare(
      WHERE a.branch_id IN (SELECT id FROM branches WHERE company_id = :c) ORDER BY a.id DESC LIMIT 6"
 );
 $stmt->execute([':c' => $company]);
-json_success('Dashboard loaded.', ['cards' => $cards, 'recent_title' => 'Recent activity', 'recent' => $stmt->fetchAll()]);
+json_success('Dashboard loaded.', ['cards' => array_merge($chitCards, $cards), 'recent_title' => 'Recent activity', 'recent' => $stmt->fetchAll()]);
