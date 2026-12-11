@@ -1,6 +1,7 @@
 <?php
 $pageTitle = 'Enrolments';
 $pageTables = true;
+$pageExtraScripts = ['js/chit-quick.js'];
 $pageScript = 'chit-tickets.js';
 require __DIR__ . '/include/page-top.php';
 ?>

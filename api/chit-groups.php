@@ -5,16 +5,17 @@ require_once dirname(__DIR__) . '/include/bootstrap.php';
 
 /*
  * Chit groups. One group = one chit run by one branch.
- *   chit value, seats (tickets), how often members pay, how often draws happen,
- *   how many winners per draw, and how the winner is picked (auction / tender / draw).
+ * The form has 8 fields: name, start date, chit value, tickets, how often members pay,
+ * number of installments, winner method, commission %. Everything else uses defaults
+ * (code CG001, dividend reduces next due, company takes the first prize, no late fee).
  *
- * Rule: draws × winners per draw = tickets  (every ticket wins exactly once).
- * Once a group is Running, its money structure is locked.
+ * Winners per draw are NOT fixed here: each draw decides how many win, until every
+ * ticket has won once. Once a group is Running, its money structure is locked.
  */
 const MENU = 'chit-groups.php';
 
 /** Fields that can no longer change once the group is running. */
-const GROUP_LOCKED_WHEN_RUNNING = ['chit_value', 'total_tickets', 'installment_count', 'draw_count', 'winners_per_draw', 'collection_frequency', 'draw_every', 'draw_unit', 'selection_method', 'commission_percent', 'company_first_prize', 'start_date'];
+const GROUP_LOCKED_WHEN_RUNNING = ['chit_value', 'total_tickets', 'installment_count', 'collection_frequency', 'selection_method', 'commission_percent', 'start_date'];
 
 function group_row(array $r): array
 {
@@ -31,8 +32,6 @@ function group_row(array $r): array
         'installment_amount' => $r['installment_amount'],
         'draw_every' => (int) $r['draw_every'],
         'draw_unit' => $r['draw_unit'],
-        'draw_count' => (int) $r['draw_count'],
-        'winners_per_draw' => (int) $r['winners_per_draw'],
         'selection_method' => $r['selection_method'],
         'selection_method_label' => CHIT_SELECTION_METHODS[$r['selection_method']] ?? $r['selection_method'],
         'collection_frequency_label' => CHIT_COLLECTION_FREQUENCIES[$r['collection_frequency']] ?? $r['collection_frequency'],
@@ -57,70 +56,30 @@ function group_values(array $d): array
     $chitValue = chit_money($d, 'chit_value');
     $tickets = chit_int($d, 'total_tickets');
     $installments = chit_int($d, 'installment_count');
-    $drawEvery = chit_int($d, 'draw_every');
-    $drawCount = chit_int($d, 'draw_count');
-    $winners = chit_int($d, 'winners_per_draw');
     $method = (string) chit_pick($d, 'selection_method', CHIT_SELECTION_METHODS);
-    $maxDiscountRaw = trim(chit_scalar($d, 'max_discount_percent'));
-    $maxDiscount = chit_percent($d, 'max_discount_percent');
     $commission = chit_percent($d, 'commission_percent');
-    $lateType = (string) (chit_pick($d, 'late_fee_type', CHIT_LATE_FEE_TYPES) ?? '');
-    $lateValueRaw = trim(chit_scalar($d, 'late_fee_value'));
-    $lateValue = $lateType === 'percent' ? chit_percent($d, 'late_fee_value') : chit_money($d, 'late_fee_value');
-    $grace = trim(chit_scalar($d, 'grace_days')) === '' ? 0 : chit_int($d, 'grace_days');
-    $code = str_or_null($d, 'group_code', 30);
 
-    $errors = [
+    validate_or_fail([
         'group_name' => str_or_null($d, 'group_name') === null ? 'Group name is required.' : null,
-        'group_code' => $code === null || preg_match('/^[A-Za-z0-9\/_-]{1,30}$/', $code) ? null : 'Use letters, numbers, / - _ only.',
+        'start_date' => chit_date($d, 'start_date') === null ? 'Choose the start date.' : null,
         'chit_value' => $chitValue === null || (float) $chitValue <= 0 ? 'Enter the chit value, e.g. 100000.' : null,
         'total_tickets' => $tickets === null || $tickets < 2 || $tickets > 1000 ? 'Enter 2 to 1000 tickets.' : null,
         'collection_frequency' => chit_pick($d, 'collection_frequency', CHIT_COLLECTION_FREQUENCIES) !== null ? null : 'Choose how often members pay.',
-        'installment_count' => $installments === null || $installments < 1 || $installments > 3000 ? 'Enter how many installments each ticket pays.' : null,
-        'draw_every' => $drawEvery === null || $drawEvery < 1 || $drawEvery > 24 ? 'Enter 1 to 24.' : null,
-        'draw_unit' => chit_pick($d, 'draw_unit', CHIT_DRAW_UNITS) !== null ? null : 'Choose weeks or months.',
-        'draw_count' => $drawCount === null || $drawCount < 1 || $drawCount > 1000 ? 'Enter the number of draws.' : null,
-        'winners_per_draw' => $winners === null || $winners < 1 || $winners > 50 ? 'Enter 1 to 50 winners.' : null,
+        'installment_count' => $installments === null || $installments < 1 || $installments > 3000 ? 'Enter how many times each ticket pays.' : null,
         'selection_method' => $method !== '' ? null : 'Choose how the winner is picked.',
-        'max_discount_percent' => $maxDiscountRaw === '' || $maxDiscount !== null ? null : 'Enter a % between 0 and 100.',
         'commission_percent' => $commission === null ? 'Enter the commission %, e.g. 5.' : null,
-        'dividend_mode' => chit_pick($d, 'dividend_mode', CHIT_DIVIDEND_MODES) !== null ? null : 'Choose how the dividend is given.',
-        'late_fee_type' => $lateType !== '' ? null : 'Choose a late fee type.',
-        'late_fee_value' => $lateType === 'none' || ($lateValueRaw !== '' && $lateValue !== null) ? null : 'Enter the late fee.',
-        'grace_days' => $grace === null || $grace > 60 ? 'Enter 0 to 60 days.' : null,
-        'start_date' => chit_date($d, 'start_date') === null ? 'Choose the first installment date.' : null,
-    ];
-    if (!array_filter($errors) && $drawCount * $winners !== $tickets) {
-        $errors['draw_count'] = $drawCount . ' draws × ' . $winners . ' winner(s) = ' . ($drawCount * $winners) . ' prizes, but the group has ' . $tickets . ' tickets. They must be equal so every ticket wins once.';
-    }
-    if (!array_filter($errors) && $maxDiscount !== null && $commission !== null && (float) $maxDiscount < (float) $commission) {
-        $errors['max_discount_percent'] = 'The max discount cannot be lower than the commission %.';
-    }
-    validate_or_fail($errors);
+    ]);
 
     return [
-        ':group_code' => $code === null ? null : strtoupper($code),
         ':group_name' => str_or_null($d, 'group_name', 120),
-        ':registration_no' => str_or_null($d, 'registration_no', 60),
+        ':start_date' => chit_date($d, 'start_date'),
         ':chit_value' => $chitValue,
         ':total_tickets' => $tickets,
         ':collection_frequency' => (string) $d['collection_frequency'],
         ':installment_count' => $installments,
         ':installment_amount' => number_format(round((float) $chitValue / $installments, 2), 2, '.', ''),
-        ':draw_every' => $drawEvery,
-        ':draw_unit' => (string) $d['draw_unit'],
-        ':draw_count' => $drawCount,
-        ':winners_per_draw' => $winners,
         ':selection_method' => $method,
-        ':max_discount_percent' => $method === 'draw' ? null : $maxDiscount,
         ':commission_percent' => $commission,
-        ':company_first_prize' => normalize_status($d['company_first_prize'] ?? 0),
-        ':dividend_mode' => (string) $d['dividend_mode'],
-        ':late_fee_type' => $lateType,
-        ':late_fee_value' => $lateType === 'none' ? '0.00' : $lateValue,
-        ':grace_days' => $grace,
-        ':start_date' => chit_date($d, 'start_date'),
-        ':notes' => str_or_null($d, 'notes', 255),
     ];
 }
 
@@ -149,10 +108,7 @@ if ($method === 'GET') {
     if (isset($_GET['options'])) {
         json_success('Options loaded.', [
             'collection_frequencies' => chit_options(CHIT_COLLECTION_FREQUENCIES),
-            'draw_units' => chit_options(CHIT_DRAW_UNITS),
             'selection_methods' => chit_options(CHIT_SELECTION_METHODS),
-            'dividend_modes' => chit_options(CHIT_DIVIDEND_MODES),
-            'late_fee_types' => chit_options(CHIT_LATE_FEE_TYPES),
             'group_states' => chit_options(CHIT_GROUP_STATES),
             'is_platform' => is_platform_user($user),
             'allowed_actions' => $access['actions'],
@@ -214,7 +170,7 @@ if ($method === 'PUT') {
     if ($row['group_state'] !== 'forming') {
         foreach (GROUP_LOCKED_WHEN_RUNNING as $field) {
             if ((string) $params[':' . $field] !== (string) $row[$field]) {
-                json_error('This group has started, so its chit value, tickets, installments and draw plan are locked.', 422, [$field => 'Locked after the group starts.']);
+                json_error('This group has started, so its chit value, tickets, installments, winner method and commission are locked.', 422, [$field => 'Locked after the group starts.']);
             }
         }
     }
@@ -228,20 +184,13 @@ if ($method === 'PUT') {
         json_error('A started group cannot go back to Forming.', 422, ['group_state' => 'Cannot go back.']);
     }
 
-    $code = $params[':group_code'] ?? $row['group_code'];
-    group_code_free((int) $row['company_id'], $code, (int) $row['id']);
-    $params[':group_code'] = $code;
     $params[':group_state'] = $state;
     $params[':id'] = (int) $row['id'];
     db()->prepare(
-        'UPDATE chit_groups SET group_code = :group_code, group_name = :group_name, registration_no = :registration_no,
-            chit_value = :chit_value, total_tickets = :total_tickets, collection_frequency = :collection_frequency,
-            installment_count = :installment_count, installment_amount = :installment_amount, draw_every = :draw_every,
-            draw_unit = :draw_unit, draw_count = :draw_count, winners_per_draw = :winners_per_draw,
-            selection_method = :selection_method, max_discount_percent = :max_discount_percent,
-            commission_percent = :commission_percent, company_first_prize = :company_first_prize,
-            dividend_mode = :dividend_mode, late_fee_type = :late_fee_type, late_fee_value = :late_fee_value,
-            grace_days = :grace_days, start_date = :start_date, group_state = :group_state, notes = :notes, updated_at = NOW()
+        'UPDATE chit_groups SET group_name = :group_name, start_date = :start_date, chit_value = :chit_value,
+            total_tickets = :total_tickets, collection_frequency = :collection_frequency, installment_count = :installment_count,
+            installment_amount = :installment_amount, selection_method = :selection_method,
+            commission_percent = :commission_percent, group_state = :group_state, updated_at = NOW()
          WHERE id = :id'
     )->execute($params);
     unset($params[':id']);
@@ -255,18 +204,16 @@ if ($method === 'POST') {
     chit_require_business_user($user);
     $companyId = (int) $user['company_id'];
     $params = group_values($data);
-    $params[':group_code'] = $params[':group_code'] ?? chit_next_code('chit_groups', 'group_code', 'CG', $companyId, 3);
+    $params[':group_code'] = chit_next_code('chit_groups', 'group_code', 'CG', $companyId, 3);
     group_code_free($companyId, $params[':group_code']);
     $params += [':branch_id' => (int) $user['branch_id'], ':created_by' => (int) $user['id']];
     db()->prepare(
-        'INSERT INTO chit_groups (branch_id, group_code, group_name, registration_no, chit_value, total_tickets,
-            collection_frequency, installment_count, installment_amount, draw_every, draw_unit, draw_count, winners_per_draw,
-            selection_method, max_discount_percent, commission_percent, company_first_prize, dividend_mode,
-            late_fee_type, late_fee_value, grace_days, start_date, group_state, notes, status, created_by, created_at, updated_at)
-         VALUES (:branch_id, :group_code, :group_name, :registration_no, :chit_value, :total_tickets,
-            :collection_frequency, :installment_count, :installment_amount, :draw_every, :draw_unit, :draw_count, :winners_per_draw,
-            :selection_method, :max_discount_percent, :commission_percent, :company_first_prize, :dividend_mode,
-            :late_fee_type, :late_fee_value, :grace_days, :start_date, \'forming\', :notes, 1, :created_by, NOW(), NOW())'
+        "INSERT INTO chit_groups (branch_id, group_code, group_name, start_date, chit_value, total_tickets,
+            collection_frequency, installment_count, installment_amount, selection_method, commission_percent,
+            group_state, status, created_by, created_at, updated_at)
+         VALUES (:branch_id, :group_code, :group_name, :start_date, :chit_value, :total_tickets,
+            :collection_frequency, :installment_count, :installment_amount, :selection_method, :commission_percent,
+            'forming', 1, :created_by, NOW(), NOW())"
     )->execute($params);
     $id = (int) db()->lastInsertId();
     audit($access, ACTION_CREATE, $id, null, $params);

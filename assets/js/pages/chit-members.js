@@ -1,8 +1,9 @@
-/* Chit members — people who join chit groups. Shared by every branch of the business. */
+/* Chit members — people who join chit groups. Shared by every branch of the business.
+   "Quick add members" adds many people at once (name + mobile); the full form stays for details. */
 Kit.session.then(function (me) {
     var platform = me.user.is_platform;
     var picked = { company_ref: "" };
-    Kit.crud({
+    var crud = Kit.crud({
         api: "api/chit-members.php",
         name: "member",
         optionsUrl: "api/chit-members.php?options=1",
@@ -42,4 +43,17 @@ Kit.session.then(function (me) {
             ]
         }
     });
+
+    /* Quick add button beside "Add member" (only for logins that may add members). */
+    if (!platform) {
+        App.api("api/chit-members.php?options=1").then(function (res) {
+            if ((res.data.allowed_actions || []).indexOf(Kit.A.CREATE) === -1) return;
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "btn btn-tone tone-teal me-2";
+            b.innerHTML = '<i data-lucide="users-round" class="me-1"></i>Quick add members';
+            b.addEventListener("click", function () { ChitQuick.addMembers({ onDone: function () { crud.reload(); } }); });
+            Kit.$("#pageActions").insertBefore(b, Kit.$("#pageActions").firstChild);
+            Kit.icons();
+        }).catch(function () {});
+    }
 });

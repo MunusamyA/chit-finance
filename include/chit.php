@@ -151,3 +151,12 @@ function chit_options(array $map): array
     }
     return $out;
 }
+
+/** True when the user has $actionId on another screen (e.g. may this person also add members?). Never stops the request. */
+function chit_user_can(array $user, string $menuPath, int $actionId): bool
+{
+    $stmt = db()->prepare('SELECT * FROM menus WHERE menu_path = :p AND status = 1 LIMIT 1');
+    $stmt->execute([':p' => $menuPath]);
+    $menu = $stmt->fetch();
+    return $menu ? in_array($actionId, effective_actions_for_menu($user, $menu), true) : false;
+}

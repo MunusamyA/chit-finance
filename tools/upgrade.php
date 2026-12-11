@@ -6,7 +6,8 @@ declare(strict_types=1);
  *
  *  1. Creates any table from database/schema.sql that is missing (every table there is
  *     "CREATE TABLE IF NOT EXISTS", so tables you already have — and their data — are not touched).
- *  2. Adds any new sidebar menus and gives them to the Basic / Medium / Premium plans.
+ *  2. Applies small column changes from newer versions (listed below, each runs once).
+ *  3. Adds any new sidebar menus and gives them to the Basic / Medium / Premium plans.
  *
  * Safe to run any number of times. New install? Just import database/schema.sql instead.
  * Staff roles do not get new menus automatically: tick them in Administration → Permissions.
@@ -44,6 +45,20 @@ foreach ($statements as $statement) {
     $pdo->exec($statement);
 }
 echo $created ? "  {$created} new table(s)." . PHP_EOL : "  ✓ all tables already exist" . PHP_EOL;
+
+/* Column changes for databases created by an earlier version.
+   chit_groups.draw_count / winners_per_draw (12 Dec 2026): winners are now decided at each draw. */
+$dropColumns = ['chit_groups' => ['draw_count', 'winners_per_draw']];
+foreach ($dropColumns as $table => $columns) {
+    foreach ($columns as $column) {
+        $has = $pdo->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c');
+        $has->execute([':t' => $table, ':c' => $column]);
+        if ($has->fetchColumn()) {
+            $pdo->exec('ALTER TABLE `' . $table . '` DROP COLUMN `' . $column . '`');
+            echo "  ✓ removed old column {$table}.{$column}" . PHP_EOL;
+        }
+    }
+}
 
 ensure_system_configuration();
 echo "  ✓ menus and plan permissions are up to date" . PHP_EOL;

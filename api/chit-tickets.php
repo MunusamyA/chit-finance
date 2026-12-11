@@ -126,6 +126,35 @@ if ($method === 'GET') {
         ]);
     }
 
+    if (isset($_GET['picker'])) {   /* "Select members" box: the group, who is already in it, and every active member */
+        if (is_platform_user($user)) {
+            json_error('Sign in with a business login to add members to a group.', 403);
+        }
+        $group = chit_find($user, 'chit_groups', ref_in($_GET, 'group_ref', 'chit_group'), 'Chit group');
+        $stmt = db()->prepare(
+            'SELECT m.id, m.name, m.member_code, m.mobile, COUNT(*) AS tickets, GROUP_CONCAT(t.ticket_no ORDER BY t.ticket_no) AS numbers
+             FROM chit_tickets t JOIN chit_members m ON m.id = t.member_id
+             WHERE t.group_id = :g AND t.status = 1 GROUP BY m.id, m.name, m.member_code, m.mobile ORDER BY MIN(t.ticket_no)'
+        );
+        $stmt->execute([':g' => (int) $group['id']]);
+        $inGroup = array_map(function ($m) {
+            return ['ref' => ref_out('chit_member', $m['id']), 'label' => $m['name'] . ' · ' . $m['member_code'] . ' · ' . $m['mobile'],
+                'tickets' => (int) $m['tickets'], 'numbers' => $m['numbers']];
+        }, $stmt->fetchAll());
+        $filled = array_sum(array_column($inGroup, 'tickets'));
+        $stmt = db()->prepare('SELECT id, member_code, name, mobile FROM chit_members WHERE status = 1 AND ' . business_branches_sql('branch_id', ':c') . ' ORDER BY name');
+        $stmt->execute([':c' => (int) $user['company_id']]);
+        json_success('Group loaded.', [
+            'group' => ['ref' => ref_out('chit_group', $group['id']), 'code' => $group['group_code'], 'name' => $group['group_name'],
+                'state' => $group['group_state'], 'active' => (int) $group['status'], 'total' => (int) $group['total_tickets'], 'filled' => $filled],
+            'in_group' => $inGroup,
+            'members' => array_map(function ($m) {
+                return ['value' => ref_out('chit_member', $m['id']), 'label' => $m['name'] . ' · ' . $m['member_code'] . ' · ' . $m['mobile']];
+            }, $stmt->fetchAll()),
+            'can_add_member' => chit_user_can($user, 'chit-members.php', ACTION_CREATE),
+        ]);
+    }
+
     if (isset($_GET['filter_groups'])) {   /* every group in scope, for the list filter */
         [$scope, $params] = chit_scope($user, 'g.branch_id', true);
         $stmt = db()->prepare('SELECT g.id, g.group_code, g.group_name FROM chit_groups g WHERE ' . $scope . ' ORDER BY g.id DESC');
@@ -210,6 +239,76 @@ if ($method === 'PUT') {
     json_success((int) $member['id'] !== (int) $row['member_id']
         ? 'Ticket ' . $row['ticket_no'] . ' moved to ' . $member['name'] . '.'
         : 'Ticket updated.');
+}
+
+/*
+ * "Select members" box: POST { group_ref, items: [ {member_ref, tickets}, … ] }
+ * Adds every picked member to the group in one go (next free seats). All or nothing.
+ */
+if ($method === 'POST' && array_key_exists('items', $data)) {
+    $access = require_permission(MENU, ACTION_CREATE);
+    $user = $access['user'];
+    chit_require_business_user($user);
+    $items = is_array($data['items']) ? array_values($data['items']) : [];
+    if (!$items || count($items) > 500) {
+        json_error('Pick at least one member.', 422);
+    }
+    $joinedOn = chit_date($data, 'joined_on') ?? date('Y-m-d');
+
+    db()->beginTransaction();
+    $group = ticket_group_for_update($user, (int) ref_in($data, 'group_ref', 'chit_group'));
+    if ($group['group_state'] !== 'forming' || (int) $group['status'] !== 1) {
+        ticket_fail('Members can only join a group while it is Forming.');
+    }
+    $wanted = [];
+    $errors = [];
+    foreach ($items as $i => $item) {
+        $item = is_array($item) ? $item : [];
+        $count = trim(chit_scalar($item, 'tickets')) === '' ? 1 : chit_int($item, 'tickets');
+        if ($count === null || $count < 1 || $count > 50) {
+            $errors['items.' . $i . '.tickets'] = 'Enter 1 to 50.';
+            continue;
+        }
+        try {
+            $memberId = decryptReference(chit_scalar($item, 'member_ref'), 'chit_member');
+        } catch (Throwable $e) {
+            $errors['items.' . $i . '.member_ref'] = 'Choose a member.';
+            continue;
+        }
+        $wanted[$memberId] = ($wanted[$memberId] ?? 0) + $count;   /* same member picked twice → add up */
+    }
+    if ($errors) {
+        ticket_fail('Please fix the highlighted rows.', 422, $errors);
+    }
+    $members = [];
+    foreach (array_keys($wanted) as $memberId) {
+        $members[$memberId] = ticket_member((int) $group['company_id'], (int) $memberId);
+    }
+    $taken = ticket_taken_numbers((int) $group['id']);
+    $free = array_values(array_diff(range(1, (int) $group['total_tickets']), $taken));
+    $need = array_sum($wanted);
+    if ($need > count($free)) {
+        ticket_fail('You picked ' . $need . ' tickets but only ' . count($free) . ' are free in this group.');
+    }
+    $insert = db()->prepare(
+        'INSERT INTO chit_tickets (group_id, member_id, ticket_no, joined_on, status, created_by, created_at, updated_at)
+         VALUES (:g, :m, :no, :j, 1, :by, NOW(), NOW())'
+    );
+    $created = [];
+    foreach ($wanted as $memberId => $count) {
+        for ($k = 0; $k < $count; $k++) {
+            $no = array_shift($free);
+            $insert->execute([':g' => (int) $group['id'], ':m' => $memberId, ':no' => $no, ':j' => $joinedOn, ':by' => (int) $user['id']]);
+            $created[] = ['id' => (int) db()->lastInsertId(), 'member_id' => $memberId, 'ticket_no' => $no];
+        }
+    }
+    db()->commit();
+    foreach ($created as $c) {
+        audit($access, ACTION_CREATE, $c['id'], null, ['group_id' => (int) $group['id'], 'member_id' => $c['member_id'], 'ticket_no' => $c['ticket_no'], 'joined_on' => $joinedOn], null, (int) $group['branch_id']);
+    }
+    $filled = count($taken) + count($created);
+    json_success(count($created) . ' ticket(s) added to ' . $group['group_code'] . '. ' . $filled . ' of ' . $group['total_tickets'] . ' filled.',
+        ['filled' => $filled, 'total' => (int) $group['total_tickets']], 201);
 }
 
 if ($method === 'POST') {

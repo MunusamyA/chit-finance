@@ -159,6 +159,84 @@ if ($method === 'PUT') {
     json_success('Member updated.');
 }
 
+/*
+ * Quick add: POST { rows: [ {name, mobile}, … ] }  (max 200 rows)
+ * Every row is checked first; if any row is wrong nothing is saved (errors come back per row).
+ * A mobile that is already a member is not an error: that member is returned as "exists".
+ * Reply: { results: [ {row, status: added|exists, ref, member_code, name, mobile, label} ] }
+ */
+if ($method === 'POST' && array_key_exists('rows', $data)) {
+    $access = require_permission(MENU, ACTION_CREATE);
+    $user = $access['user'];
+    chit_require_business_user($user);
+    $companyId = (int) $user['company_id'];
+    $rows = is_array($data['rows']) ? array_values($data['rows']) : [];
+    if (!$rows || count($rows) > 200) {
+        json_error('Add 1 to 200 members at a time.', 422);
+    }
+
+    $errors = [];
+    $clean = [];
+    $seen = [];
+    foreach ($rows as $i => $r) {
+        $r = is_array($r) ? $r : [];
+        $name = str_or_null($r, 'name', 120);
+        $mobile = str_or_null($r, 'mobile', 15);
+        if ($name === null && $mobile === null) {
+            continue;   /* empty row */
+        }
+        if ($name === null) {
+            $errors['rows.' . $i . '.name'] = 'Name is required.';
+        }
+        if ($mobile === null || !is_valid_mobile($mobile)) {
+            $errors['rows.' . $i . '.mobile'] = 'Enter a valid 10-digit mobile.';
+        } elseif (isset($seen[$mobile])) {
+            $errors['rows.' . $i . '.mobile'] = 'Same mobile as row ' . ($seen[$mobile] + 1) . '.';
+        } else {
+            $seen[$mobile] = $i;
+        }
+        $clean[$i] = ['name' => $name, 'mobile' => $mobile];
+    }
+    if (!$clean) {
+        json_error('Type at least one name and mobile.', 422);
+    }
+    if ($errors) {
+        json_error('Please fix the highlighted rows.', 422, $errors);
+    }
+
+    $find = db()->prepare('SELECT * FROM chit_members WHERE mobile = :m AND ' . business_branches_sql('branch_id', ':c') . ' LIMIT 1');
+    $insert = db()->prepare(
+        'INSERT INTO chit_members (branch_id, member_code, name, mobile, status, created_by, created_at, updated_at)
+         VALUES (:b, :code, :name, :mobile, 1, :by, NOW(), NOW())'
+    );
+    $results = [];
+    $added = [];
+    db()->beginTransaction();
+    db()->prepare('SELECT id FROM branches WHERE company_id = :c FOR UPDATE')->execute([':c' => $companyId]);   /* one quick-add at a time per business → no duplicate codes */
+    foreach ($clean as $i => $r) {
+        $find->execute([':m' => $r['mobile'], ':c' => $companyId]);
+        $existing = $find->fetch();
+        if ($existing) {
+            $results[] = ['row' => $i, 'status' => 'exists', 'ref' => ref_out('chit_member', $existing['id']), 'member_code' => $existing['member_code'],
+                'name' => $existing['name'], 'mobile' => $existing['mobile'], 'active' => (int) $existing['status'],
+                'label' => $existing['name'] . ' · ' . $existing['member_code'] . ' · ' . $existing['mobile']];
+            continue;
+        }
+        $code = chit_next_code('chit_members', 'member_code', 'MEM', $companyId, 4);
+        $insert->execute([':b' => (int) $user['branch_id'], ':code' => $code, ':name' => $r['name'], ':mobile' => $r['mobile'], ':by' => (int) $user['id']]);
+        $id = (int) db()->lastInsertId();
+        $added[] = ['id' => $id, 'member_code' => $code, 'name' => $r['name'], 'mobile' => $r['mobile']];
+        $results[] = ['row' => $i, 'status' => 'added', 'ref' => ref_out('chit_member', $id), 'member_code' => $code,
+            'name' => $r['name'], 'mobile' => $r['mobile'], 'active' => 1, 'label' => $r['name'] . ' · ' . $code . ' · ' . $r['mobile']];
+    }
+    db()->commit();
+    foreach ($added as $a) {
+        audit($access, ACTION_CREATE, $a['id'], null, ['member_code' => $a['member_code'], 'name' => $a['name'], 'mobile' => $a['mobile'], 'quick_add' => 1]);
+    }
+    $existsCount = count($results) - count($added);
+    json_success(count($added) . ' member(s) added' . ($existsCount ? ', ' . $existsCount . ' already registered.' : '.'), ['results' => $results], 201);
+}
+
 if ($method === 'POST') {
     $access = require_permission(MENU, ACTION_CREATE);
     $user = $access['user'];

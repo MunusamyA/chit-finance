@@ -1,6 +1,7 @@
 <?php
 $pageTitle = 'Members';
 $pageTables = true;
+$pageExtraScripts = ['js/chit-quick.js'];
 $pageScript = 'chit-members.js';
 require __DIR__ . '/include/page-top.php';
 ?>

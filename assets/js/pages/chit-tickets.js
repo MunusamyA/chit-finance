@@ -1,17 +1,18 @@
-/* Enrolments — members join chit groups. One ticket = one seat; a member may hold several. */
+/* Enrolments — members join chit groups. One ticket = one seat; a member may hold several.
+   "Select members" adds many members to a group at once. Edit a ticket to move it to another member. */
 Kit.session.then(function (me) {
     var platform = me.user.is_platform;
     var picked = { company_ref: "", group_ref: Kit.param("group") || "" };
     var STATE_TONE = { forming: "amber", running: "green", closed: "grey" };
     var today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
-    Kit.crud({
+    var crud = Kit.crud({
         api: "api/chit-tickets.php",
         name: "enrolment",
         optionsUrl: "api/chit-tickets.php?options=1",
         exportTitle: "Chit enrolments",
         extra: function () { return platform ? picked : { group_ref: picked.group_ref }; },
-        addable: !platform,
+        addable: false,   /* adding is done with "Select members" */
         editable: !platform,
         lockStatus: function (r) { return platform || r.group_state !== "forming"; },
         columns: [
@@ -63,4 +64,46 @@ Kit.session.then(function (me) {
             }
         }
     });
+
+    /* "Select members": use the group chosen in the filter, or ask which group first. */
+    function chooseGroupThenPick() {
+        if (picked.group_ref) {
+            ChitQuick.selectMembers({ groupRef: picked.group_ref, onDone: function () { crud.reload(); } });
+            return;
+        }
+        App.api("api/chit-tickets.php?options=1").then(function (res) {
+            var groups = (res.data.groups || []).filter(function (g) { return g.free > 0; });
+            if (!groups.length) { showToast("No group is open for joining. Add a chit group first, or every forming group is full.", { type: "warning" }); return; }
+            var box = document.createElement("div");
+            box.className = "app-modal-form hidden";
+            box.innerHTML = '<form novalidate><div class="modal-header"><div class="modal-header-copy"><h2>Which group?</h2></div>' +
+                '<button class="modal-close" type="button" data-modal-close aria-label="Close"><i data-lucide="x"></i></button></div>' +
+                '<div class="modal-body"><label class="form-label fw-semibold" for="pickGroup">Chit group (forming)</label>' +
+                '<select id="pickGroup" data-global-select data-placeholder="Choose a group"><option value=""></option>' +
+                groups.map(function (g) { return '<option value="' + Kit.esc(g.value) + '">' + Kit.esc(g.label) + '</option>'; }).join("") + '</select></div>' +
+                '<div class="modal-footer"><div class="buttons"><button class="btn gray" type="button" data-modal-close>Cancel</button>' +
+                '<button class="btn btn-md" type="submit">Continue</button></div></div></form>';
+            document.body.appendChild(box);
+            AppModal.open(box, { size: "md", onClose: function () { box.remove(); } });
+            Kit.initSelects(box); Kit.icons();
+            box.querySelector("form").addEventListener("submit", function (e) {
+                e.preventDefault();
+                var ref = box.querySelector("#pickGroup").value;
+                if (!ref) { showToast("Choose a group.", { type: "warning" }); return; }
+                AppModal.close("saved");
+                ChitQuick.selectMembers({ groupRef: ref, onDone: function () { crud.reload(); } });
+            });
+        }).catch(function (err) { Kit.toastError(err); });
+    }
+    if (!platform) {
+        App.api("api/chit-tickets.php?options=1").then(function (res) {
+            if ((res.data.allowed_actions || []).indexOf(Kit.A.CREATE) === -1) return;
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "btn btn-md";
+            b.innerHTML = '<i data-lucide="user-plus" class="me-1"></i>Select members';
+            b.addEventListener("click", chooseGroupThenPick);
+            Kit.$("#pageActions").appendChild(b);
+            Kit.icons();
+        }).catch(function () {});
+    }
 });

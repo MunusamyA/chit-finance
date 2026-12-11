@@ -15,6 +15,9 @@ if ($tables) {
     $scripts[] = 'js/core/datatable.js';
     $scripts[] = 'js/kit-crud.js';
 }
+foreach ((array) ($pageExtraScripts ?? []) as $extraScript) {   /* shared page helpers, e.g. 'js/chit-quick.js' */
+    $scripts[] = $extraScript;
+}
 if (!empty($pageScript)) {
     $scripts[] = 'js/pages/' . $pageScript;
 }

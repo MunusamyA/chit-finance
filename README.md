@@ -19,10 +19,11 @@ Sidebar **Chit Fund** → **Members**, **Chit Groups**, **Enrolments** (tables `
 
 | Screen | What it does | Rules |
 |---|---|---|
-| Members | People who join chits (KYC, nominee). Code `MEM0001`. | Shared by every branch. One member per mobile number. Cannot be switched off while holding tickets in an open group. |
-| Chit Groups | Chit value, tickets, how often members pay (daily/weekly/fortnightly/monthly), number of installments, one draw every N weeks/months, winners per draw, winner method (auction / tender / draw / auction + draw), commission %, bid cap, dividend mode, late fee. Code `CG001` or your own. | **draws × winners per draw = tickets.** Installment = chit value ÷ installments. A group can start (Forming → Running) only when every ticket is filled; after that its money structure is locked. |
-| Enrolments | Put a member in a group — one or several tickets, chosen seat or next free seat. | Join / remove only while the group is Forming. Changing the member on a ticket = substitution. |
+| Members | People who join chits. Code `MEM0001`. **Quick add members**: many rows of name + mobile at once. | Shared by every branch; a member can join many groups and take several tickets in one group. One member per mobile (quick add returns the existing member instead of a duplicate). Cannot be switched off while holding tickets in an open group. |
+| Chit Groups | 8 fields: name, start date, chit value, tickets, how often members pay, installments, winner method (auction / tender / draw / auction + draw), commission %. Code `CG001` automatic. After saving a new group, **Select members** opens. | Installment = chit value ÷ installments. Every ticket wins once; how many win at each draw is decided at the draw (not fixed here). Start (Forming → Running) only when every ticket is filled; then only the name and state can change. Defaults kept in the table: dividend reduces next due, company takes the first prize, no late fee. |
+| Enrolments | **Select members**: search, pick, set tickets per person; not found → "+ Add … as new member" right in the search. Edit a ticket to move it to another member. | Join only while the group is Forming. All picked tickets are saved together or not at all. |
 
+Shared script: `assets/js/chit-quick.js` (`ChitQuick.addMembers`, `ChitQuick.selectMembers`), loaded by the three chit pages via `$pageExtraScripts`.
 Staff (business roles) see their own branch's groups; branch admins see every branch. Platform logins can only view chit data.
 Next: auctions/draws, collections & receipts, dividend, payouts, reports.
 
