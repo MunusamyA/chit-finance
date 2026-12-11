@@ -58,7 +58,30 @@ function user_scope(array $actor, array $d): array
     if (!$ok) {
         json_error('This role does not belong to the selected business or branch.', 422, ['role_ref' => 'Choose another role.']);
     }
+    /* Only the platform or a branch admin may make someone a branch admin — staff cannot hand out more power than they have. */
+    if ((int) $role['role_type'] === ROLE_TYPE_PLAN && !actor_can_manage_admins($actor)) {
+        json_error('Only a branch admin can give the branch admin role.', 403, ['role_ref' => 'Choose a staff role.']);
+    }
     return [$companyId, $branchId, $roleId];
+}
+
+/** Platform users and branch admins (plan role) may manage branch-admin logins; business staff may not. */
+function actor_can_manage_admins(array $actor): bool
+{
+    return is_platform_user($actor) || (int) $actor['role_type'] === ROLE_TYPE_PLAN;
+}
+
+/** Staff cannot change, reset or switch off a branch admin, and nobody below platform changes their own role. */
+function guard_user_change(array $actor, array $row, ?int $newRoleId = null): void
+{
+    $target = db()->prepare('SELECT role_type FROM roles WHERE id = :id');
+    $target->execute([':id' => (int) $row['role_id']]);
+    if ((int) $target->fetchColumn() === ROLE_TYPE_PLAN && !actor_can_manage_admins($actor) && (int) $row['id'] !== (int) $actor['id']) {
+        json_error('Only a branch admin can change a branch admin login.', 403);
+    }
+    if ($newRoleId !== null && (int) $row['id'] === (int) $actor['id'] && $newRoleId !== (int) $row['role_id'] && !is_platform_user($actor)) {
+        json_error('You cannot change your own role.', 403, ['role_ref' => 'Ask a branch admin to change your role.']);
+    }
 }
 
 /** Business logins only see and change users of their own branch. */
@@ -111,6 +134,7 @@ if ($method === 'GET') {
                    AND r.branch_id IN (SELECT id FROM branches WHERE company_id = :c)
                  UNION SELECT r.id, CONCAT('Branch admin (', r.role_name, ' plan)'), r.role_type FROM roles r
                  WHERE r.id IN (SELECT role_id FROM branches WHERE company_id = :c2" . (is_platform_user($user) ? '' : ' AND id = :mybranch') . ") AND r.status = 1"
+                 . (actor_can_manage_admins($user) ? '' : ' AND 1 = 0')   /* staff never see the branch admin role */
             );
             $stmt->execute([':c' => $companyId, ':c2' => $companyId] + (is_platform_user($user) ? [] : [':mybranch' => (int) $user['branch_id']]));
             $roles = $stmt->fetchAll();
@@ -168,6 +192,7 @@ if ($method === 'PATCH') {
     if ((int) $row['id'] === (int) $access['user']['id']) {
         json_error('You cannot change your own status.', 422);
     }
+    guard_user_change($access['user'], $row);
     set_status('users', (int) $row['id'], $access['status']);
     if (!$access['status']) {
         revoke_user_tokens((int) $row['id']);
@@ -183,6 +208,7 @@ if ($method === 'PUT') {
     $params = user_values($data);
     username_free($params[':username'], (int) $row['id']);
     [$companyId, $branchId, $roleId] = user_scope($actor, $data);
+    guard_user_change($actor, $row, $roleId);
     $params += [':branch_id' => $branchId, ':role_id' => $roleId, ':id' => (int) $row['id']];
 
     $newPassword = (string) ($data['password'] ?? '');

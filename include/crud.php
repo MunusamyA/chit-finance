@@ -28,10 +28,9 @@ function datatable_response(array $cfg): array
     $start = max(0, (int) ($_GET['start'] ?? 0));
     $lengthRaw = (int) ($_GET['length'] ?? 10);
     $length = $lengthRaw < 0 ? 100000 : max(1, min(1000, $lengthRaw));
-    $search = trim((string) ($_GET['search']['value'] ?? ($_GET['search'] ?? '')));
-    if (is_array($search)) {
-        $search = '';
-    }
+    $searchRaw = $_GET['search'] ?? '';
+    $searchRaw = is_array($searchRaw) ? ($searchRaw['value'] ?? '') : $searchRaw;
+    $search = is_scalar($searchRaw) ? trim((string) $searchRaw) : '';
 
     $baseWhere = $cfg['where'] ?? [];
     $params = $cfg['params'] ?? [];
@@ -107,7 +106,11 @@ function datatable_response(array $cfg): array
 /** Trimmed string or null. */
 function str_or_null(array $data, string $key, int $max = 255): ?string
 {
-    $value = trim((string) ($data[$key] ?? ''));
+    $raw = $data[$key] ?? '';
+    if (!is_scalar($raw)) {
+        return null;   /* a list or object where text was expected = bad input, treated as empty */
+    }
+    $value = trim((string) $raw);
     return $value === '' ? null : mb_substr($value, 0, $max);
 }
 
@@ -160,7 +163,8 @@ function next_code(string $table, string $column, string $prefix, ?int $companyI
 /** Flip status for one row after the caller has checked access. */
 function set_status(string $table, int $id, int $status): void
 {
-    $allowed = ['companies' => 1, 'branches' => 1, 'users' => 1, 'roles' => 1, 'masters' => 1, 'menus' => 1, 'permission_actions' => 1];
+    $allowed = ['companies' => 1, 'branches' => 1, 'users' => 1, 'roles' => 1, 'masters' => 1, 'menus' => 1, 'permission_actions' => 1,
+        'chit_members' => 1, 'chit_groups' => 1, 'chit_tickets' => 1];
     if (!isset($allowed[$table])) {
         throw new InvalidArgumentException('set_status: table not allowed.');
     }
