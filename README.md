@@ -1,0 +1,90 @@
+# PHP Starter Kit — multi-business, roles, plans, settings
+
+The same design as the distributor app (token login, platform owner → businesses → branches → users,
+roles × menus × actions, plans), cleaned up so every new project starts from here.
+
+## Install (XAMPP / any PHP 7.4+ with MySQL 5.7+ or MariaDB 10.3+)
+1. Copy the folder to `htdocs/your-project`.
+2. Create an empty database, then import `database/schema.sql` (phpMyAdmin → Import).
+3. Copy `.env.example` to `.env` and fill `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`.
+4. Generate keys: `php tools/keys.php` → paste the three lines into `.env`.
+5. Open `http://localhost/your-project/platform-register.php` once → create the Platform Owner.
+6. Sign in at `login.php`. Add a business (it creates its Head Office branch, plan and admin login).
+
+Before going live: `APP_ENV=production`, `APP_DEBUG=0`, `ALLOWED_ORIGINS=` your domain (empty = same site only).
+Never upload `.env` publicly or reuse keys between projects. Changing `APP_ENCRYPTION_KEY` later makes saved SMTP passwords unreadable.
+
+## Who sees what
+| Role type | Who | Sees |
+|---|---|---|
+| 2 Platform | You and your team | Every business. Platform menus: Businesses, Plans, Sidebar Menus, Action Master |
+| 1 Plan (Basic/Medium/Premium) | The branch admin signs in **with** the plan | Everything the plan allows, in their business |
+| 3 Business role | Staff roles a business creates | Only what the role is given, never more than the branch plan |
+
+Permission = menu's actions ∩ role's actions (∩ branch plan for business roles). Checked by every API, and the sidebar hides what you can't open.
+
+## Folders
+```
+api/           one PHP file per screen (JSON: { success, message, data })
+include/       bootstrap, auth (token), permission, tenant (ONE place for business/branch scope),
+               crud (list/paging helper, codes, numbering), masters-config, page shell
+assets/js/core the distributor components: App.api, GlobalSelect, FileUpload, AppDataTable, AppModal, showToast, Validation
+assets/js/     kit.js (helpers), kit-crud.js (list + form engine), kit-shell.js (sidebar/user menu), kit-layout.js (dark mode, sidebar)
+assets/js/pages one small file per screen
+database/      schema.sql
+tools/keys.php key generator
+```
+
+## Add a new module (example: Suppliers)
+1. **Table** — add `suppliers` to `database/schema.sql`. Column rule (see *Which id goes where* below):
+   shared by the whole business → `company_id`; belongs to one branch → `branch_id` only.
+2. **Menu** — add a line to `kit_menu_definitions()` in `include/permission.php` (or use *Sidebar Menus* in the app),
+   then tick it for plans/roles in *Permissions*.
+3. **API** — copy `api/branches.php` → `api/suppliers.php`. Keep `tenant_where()` / `tenant_find()` for scope,
+   `require_permission('suppliers.php', ACTION_…)` for access, `datatable_response()` for the list.
+4. **Page** — copy `branches.php` → `suppliers.php` (change `$pageTitle`, `$pageScript`).
+5. **Screen** — copy `assets/js/pages/branches.js` → `suppliers.js`; change `api`, `columns`, `form.fields`.
+
+A simple name/code list (units, categories…) needs no new table: add it to `include/masters-config.php`.
+Document numbers: `next_document_number($branchId, 'invoice')` inside your save transaction → `INV/26-27/00001`
+(prefix, digits and yearly reset are editable in *Settings → Numbering*; types in `number_series_types()`).
+
+## Which id goes where
+| Data | Column | Why |
+|---|---|---|
+| `branches`, `roles`, `masters` (shared by every branch) | `company_id` | the business owns it |
+| `users`, invoices, stock, settings, numbering (one branch) | `branch_id` only | the business comes from `branches.company_id` |
+| `audit_logs` | both | a log row must survive even if the branch is later removed |
+
+`require_user()` / `tenant_find('users', …)` already join the branch, so `$user['company_id']` still works everywhere.
+For a branch table, list with `JOIN branches b ON b.id = x.branch_id` and `tenant_where($user, 'b')`.
+
+## Lists (Kit.crud) — what every list gets for free
+- **Total · Active · Inactive** cards (click one = status filter). API side: add `'stats' => 'x.status'` to `datatable_response()`.
+- **One toolbar row**: search · filters (GlobalSelect) · exports. On phones the filters fold behind a *Filters* button.
+- **Drag to reorder** (optional): `reorder: {}` in the page config + `PATCH {order:[refs]}` in the API using
+  `reorder_rows()` (see `api/masters.php`). Disabled while another column sort is active. Keyboard: Alt + ↑/↓ on the grip.
+- Clean empty state (no tinted row, no blank space).
+
+## Theme
+*Settings → Theme*: 8 ready-made sets, or pick **Primary** (buttons, links, active menu), **Sidebar** and **Accent**
+(badges, logo, stat icons). Darker/lighter shades and dark mode are worked out from your pick (`Kit.themeCss` in `kit.js`);
+a light sidebar colour switches the menu text to dark automatically. Saved per branch, painted before the page shows.
+
+## Notifications
+Bell in the topbar, unread badge, refreshed every 60 s. Send one from any API:
+`notify($userId, 'Stock is low', 'Paracetamol has 4 strips left', 'products.php', 'package', 'amber');`
+Helpers: `notify_many()`, `business_admin_ids($companyId)`, `platform_team_ids()` (`include/notify.php`).
+Built in: new business (platform team), new user (welcome + branch admins), password changed.
+
+## UI rules built in
+Two fields per row (one on phones) · lists, filters, status switches and settings save **on change** ·
+forms keep one Save button · no helper text · sidebar scrolls without a scrollbar · light/dark mode ·
+lists turn into cards when the card is narrower than 1100px.
+
+## Security changes compared with the distributor app
+- Logout and password change really end the token (`users.token_version`); deactivating a user signs them out.
+- 5 wrong passwords per username (20 per IP) → 15-minute lock (`login_attempts`).
+- Business/branch scope lives in `include/tenant.php` instead of 18 copies.
+- `.htaccess` also blocks `.git`, `vendor/` and every hidden file.
+- `validation.js`: empty required fields are no longer flagged just for tabbing past them.

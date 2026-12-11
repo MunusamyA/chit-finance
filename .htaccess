@@ -1,0 +1,16 @@
+Options -Indexes
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "no-referrer"
+</IfModule>
+
+<FilesMatch "^(\.env|\.env\.example|composer\.(json|lock))$">
+    Require all denied
+</FilesMatch>
+
+RewriteEngine On
+# Block server-only folders and hidden folders like .git (source code leak otherwise)
+RewriteRule ^(?:include|database|vendor)/ - [F,L,NC]
+RewriteRule (^|/)\. - [F,L]

@@ -1,0 +1,287 @@
+/* =====================================================================
+   Kit — buttons & data tables
+   1. Colour buttons (.btn-tone + .tone-*)    3. Toolbar / filters / exports
+   2. Table: zebra rows, no hard borders      4. Footer / pagination
+   5. Card narrower than 1100px: rows become cards (1–3 per row, by space)
+   ===================================================================== */
+
+:root{
+  --md-zebra:#f5f8fa;
+  --md-row-hover:color-mix(in srgb,var(--md-primary) 7%,var(--md-surface));
+  --tone-teal:#0e7c86; --tone-blue:#2563eb; --tone-green:#16a34a; --tone-excel:#1d7a44;
+  --tone-red:#dc2626;  --tone-amber:#d97706; --tone-violet:#7c3aed; --tone-slate:#475569; --tone-pink:#db2777;
+}
+html[data-appearance="dark"]{
+  --md-zebra:rgba(255,255,255,.028);
+  --md-row-hover:color-mix(in srgb,var(--md-primary) 12%,var(--md-surface));
+  --tone-teal:#2bb3be; --tone-blue:#60a5fa; --tone-green:#4ade80; --tone-excel:#4cc38a;
+  --tone-red:#f87171;  --tone-amber:#fbbf24; --tone-violet:#a78bfa; --tone-slate:#94a3b8; --tone-pink:#f472b6;
+}
+
+/* ---------------------------------------------------------------------
+   1. Buttons
+   --------------------------------------------------------------------- */
+.btn{font-weight:600;border-radius:9px;transition:background-color .16s,border-color .16s,color .16s,box-shadow .16s,transform .16s}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:focus-visible{box-shadow:var(--md-focus)!important;outline:0}
+.btn svg.lucide{margin-top:-2px}
+
+/* Primary: solid brand, lifts on hover */
+.btn-md{background:var(--md-primary);border:1px solid var(--md-primary);color:#fff}
+.btn-md:hover,.btn-md:focus-visible{background:var(--md-primary-dark);border-color:var(--md-primary-dark);color:#fff;
+  box-shadow:0 6px 16px -4px color-mix(in srgb,var(--md-primary) 55%,transparent);transform:translateY(-1px)}
+
+/* Neutral: hover tints to brand */
+.btn-soft{background:var(--md-surface);border:1px solid var(--md-border);color:var(--md-text)}
+.btn-soft:hover,.btn-soft:focus-visible{background:var(--md-primary-soft);border-color:color-mix(in srgb,var(--md-primary) 35%,transparent);color:var(--md-primary)}
+
+/* Colour family: soft tint at rest → solid colour on hover */
+.btn-tone{--tone:var(--tone-teal);background:color-mix(in srgb,var(--tone) 11%,var(--md-surface));color:var(--tone);
+  border:1px solid color-mix(in srgb,var(--tone) 28%,transparent)}
+.btn-tone:hover,.btn-tone:focus-visible,.btn-tone.is-active{background:var(--tone);border-color:var(--tone);color:#fff;
+  box-shadow:0 6px 14px -5px color-mix(in srgb,var(--tone) 70%,transparent);transform:translateY(-1px)}
+html[data-appearance="dark"] .btn-tone:hover,html[data-appearance="dark"] .btn-tone:focus-visible{color:#0b141a}
+.tone-teal{--tone:var(--tone-teal)} .tone-blue{--tone:var(--tone-blue)} .tone-green{--tone:var(--tone-green)} .tone-excel{--tone:var(--tone-excel)}
+.tone-red{--tone:var(--tone-red)} .tone-amber{--tone:var(--tone-amber)} .tone-violet{--tone:var(--tone-violet)} .tone-slate{--tone:var(--tone-slate)} .tone-pink{--tone:var(--tone-pink)}
+
+/* Icon-only square buttons (row actions) */
+.btn-icon{width:34px;height:34px;padding:0;display:inline-grid;place-items:center;border-radius:9px}
+.md-row-actions{display:flex;gap:6px;justify-content:flex-end}
+
+/* ---------------------------------------------------------------------
+   2. Table body
+   --------------------------------------------------------------------- */
+.app-datatable{position:relative;container-type:inline-size;container-name:dt}  /* layout follows the card width, not the screen */
+.dt-engine-buttons{display:none!important}
+.app-table-frame{position:relative;overflow-x:auto}
+.app-table-frame.is-loading{min-height:140px}   /* room for the spinner only while loading — no blank space after */
+.app-table-frame.is-loading > table{opacity:.4;transition:opacity .15s}
+.app-table-loader{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:.6rem;color:var(--md-muted);font-size:.85rem;font-weight:500;z-index:2}
+.app-table-loader[hidden]{display:none}
+.app-table-loader-spinner{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--md-border);border-top-color:var(--md-primary);animation:md-spin .7s linear infinite}
+
+/* Kill Bootstrap .table / DataTables default borders (the black lines) */
+table.dataTable,table.dataTable.table{--bs-table-bg:transparent;--bs-table-border-color:transparent;--bs-table-color:var(--md-text);
+  width:100%!important;margin:0!important;border-collapse:separate!important;border-spacing:0;color:var(--md-text)}
+table.dataTable > :not(caption) > * > *{border:0!important;box-shadow:none!important;background:transparent}
+table.dataTable thead th{background:var(--md-surface-2)!important;color:var(--md-muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;
+  padding:.75rem .9rem!important;white-space:nowrap;border-bottom:1px solid var(--md-border)!important}
+table.dataTable thead th:first-child{padding-left:1.15rem!important}
+table.dataTable tbody td{padding:.75rem .9rem!important;vertical-align:middle;transition:background-color .12s}
+table.dataTable tbody td:first-child{padding-left:1.15rem!important}
+table.dataTable tbody td:last-child{padding-right:1.15rem!important}
+/* Zebra rows + hover */
+table.dataTable tbody tr:nth-child(even) > td{background:var(--md-zebra)!important}
+table.dataTable tbody tr:hover > td{background:var(--md-row-hover)!important}
+table.dataTable td.dataTables_empty{text-align:center;padding:3rem 1rem!important;color:var(--md-muted);background:transparent!important}
+
+/* Sort indicators */
+table.dataTable thead .sorting,table.dataTable thead .sorting_asc,table.dataTable thead .sorting_desc{cursor:pointer;background-image:none!important;position:relative;padding-right:1.7rem!important}
+table.dataTable thead .sorting::before,table.dataTable thead .sorting_asc::before,table.dataTable thead .sorting_desc::before{display:none!important}
+table.dataTable thead .sorting::after,table.dataTable thead .sorting_asc::after,table.dataTable thead .sorting_desc::after{position:absolute;right:.65rem;top:50%;transform:translateY(-50%);font-size:.75rem;opacity:.4;content:"↕"}
+table.dataTable thead .sorting_asc::after{content:"↑";opacity:1;color:var(--md-primary)}
+table.dataTable thead .sorting_desc::after{content:"↓";opacity:1;color:var(--md-primary)}
+table.dataTable thead th:hover{color:var(--md-text)}
+
+/* Same zebra for plain .md-table tables (dashboard, inventory, quick view) */
+.md-table tbody tr:nth-child(even) > *{background:var(--md-zebra)}
+.md-table tbody tr:hover > *{background:var(--md-row-hover)}
+.md-table td{border-color:transparent!important}
+
+/* ---------------------------------------------------------------------
+   3. Toolbar: filters (left) · exports (right)
+   --------------------------------------------------------------------- */
+.app-table-search-row{display:none}
+.app-table-toolbar{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.85rem 1.15rem;border-bottom:1px solid var(--md-border)}
+.app-table-toolbar-left{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;flex:1 1 auto;min-width:0}
+.app-table-filters{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.app-table-filter{display:flex;align-items:center;margin:0;position:relative}
+.app-table-filter-label{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}   /* read by screen readers only */
+.app-table-filter-select{width:auto;min-width:150px;min-height:36px;font-weight:500;background-color:var(--md-surface-2);border-color:transparent}
+.app-table-filter-select:hover{border-color:var(--md-border)}
+.app-table-filter-select.is-set{background-color:var(--md-primary-soft);color:var(--md-primary);border-color:color-mix(in srgb,var(--md-primary) 30%,transparent);font-weight:600}
+.app-table-filter-toggle{display:none}
+.app-table-filter-toggle .count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--md-primary);color:#fff;font-size:.68rem;margin-left:.3rem}
+.app-table-filter-toggle .count:empty{display:none}
+.app-table-reset{border:0;background:none;color:var(--md-muted);font-weight:600;font-size:.8rem;padding:.3rem .5rem;border-radius:7px}
+.app-table-reset:hover{color:var(--md-danger);background:var(--md-danger-soft)}
+.app-table-reset[hidden]{display:none}
+
+.app-table-exports{display:flex;gap:.4rem;flex-wrap:wrap;margin-left:auto}
+.app-table-exports[hidden]{display:none}
+.app-table-export-button{display:inline-flex;align-items:center;gap:.35rem;min-height:34px;padding:.3rem .7rem;font-size:.8rem}
+.app-table-export-button[hidden]{display:none}
+
+/* ---------------------------------------------------------------------
+   4. Footer: rows-per-page + info (left) · pagination (right)
+   --------------------------------------------------------------------- */
+.app-table-footer{display:flex;align-items:center;justify-content:space-between;gap:.75rem 1.25rem;flex-wrap:wrap;padding:.85rem 1.15rem;border-top:1px solid var(--md-border)}
+.app-table-meta{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.app-table-length{display:inline-flex;align-items:center;gap:.4rem;margin:0;font-size:.8rem;color:var(--md-muted);font-weight:500}
+.app-table-length-suffix{display:none}
+.app-table-length-select{width:auto;min-height:32px;padding:.2rem 2rem .2rem .6rem;font-size:.8rem}
+.app-table-info{font-size:.8rem;color:var(--md-muted)}
+.app-table-pagination{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.app-table-page-button{min-width:34px;height:34px;padding:0 .55rem;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--md-text);font-size:.82rem;font-weight:600;display:inline-grid;place-items:center;transition:background .15s,color .15s}
+.app-table-page-button:hover:not(:disabled):not(.is-current){background:var(--md-primary-soft);color:var(--md-primary)}
+.app-table-page-button.is-current{background:var(--md-primary);color:#fff;box-shadow:0 4px 10px -3px color-mix(in srgb,var(--md-primary) 60%,transparent)}
+.app-table-page-button.is-nav{border-color:var(--md-border);background:var(--md-surface)}
+.app-table-page-button:disabled{opacity:.4;cursor:not-allowed}
+.app-table-page-ellipsis{display:grid;place-items:center;min-width:22px;color:var(--md-muted)}
+
+/* ---------------------------------------------------------------------
+   5. Card < 1100px wide: cards instead of columns (no hidden columns, no sideways scroll)
+   --------------------------------------------------------------------- */
+@container dt (max-width:1099.98px){
+  .app-table-frame{overflow:visible}
+  table.dataTable:not([data-no-responsive="1"]) thead{display:none}
+  table.dataTable:not([data-no-responsive="1"]),
+  table.dataTable:not([data-no-responsive="1"]) tbody{display:block;width:100%!important}
+  table.dataTable:not([data-no-responsive="1"]) tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:.85rem;padding:1rem}
+  table.dataTable:not([data-no-responsive="1"]) tbody tr{display:flex;flex-direction:column;background:var(--md-surface);border:1px solid var(--md-border);border-radius:14px;overflow:hidden;
+    box-shadow:0 1px 2px rgba(16,40,52,.04);transition:box-shadow .15s,border-color .15s}
+  table.dataTable:not([data-no-responsive="1"]) tbody tr:hover{border-color:color-mix(in srgb,var(--md-primary) 40%,var(--md-border));box-shadow:0 8px 20px -10px rgba(16,40,52,.25)}
+  table.dataTable:not([data-no-responsive="1"]) tbody tr > td,
+  table.dataTable:not([data-no-responsive="1"]) tbody tr:nth-child(even) > td,
+  table.dataTable:not([data-no-responsive="1"]) tbody tr:hover > td{background:transparent!important;box-shadow:none!important}
+  table.dataTable:not([data-no-responsive="1"]) tbody td{display:flex;justify-content:space-between;align-items:center;gap:1rem;text-align:right;
+    padding:.5rem .95rem!important;font-size:.86rem;min-height:38px}
+  table.dataTable:not([data-no-responsive="1"]) tbody td + td{border-top:1px dashed var(--md-border)!important}
+  table.dataTable:not([data-no-responsive="1"]) tbody td::before{content:attr(data-label);font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--md-muted);text-align:left;flex-shrink:0}
+  /* first cell = card header */
+  table.dataTable:not([data-no-responsive="1"]) tbody td:first-child{display:block;text-align:left;padding:.85rem .95rem!important;background:var(--md-surface-2)!important}
+  table.dataTable:not([data-no-responsive="1"]) tbody td:first-child::before{display:none}
+  /* last cell = action bar, buttons share the width */
+  table.dataTable:not([data-no-responsive="1"]) tbody td:last-child{margin-top:auto;padding:.6rem .95rem!important}
+  table.dataTable:not([data-no-responsive="1"]) tbody td:last-child::before{display:none}
+  table.dataTable:not([data-no-responsive="1"]) tbody td:last-child .md-row-actions{width:100%}
+  table.dataTable:not([data-no-responsive="1"]) tbody td:last-child .md-row-actions > .btn{flex:1;width:auto}
+  table.dataTable:not([data-no-responsive="1"]) tbody td.dataTables_empty{grid-column:1/-1;justify-content:center;border:0!important}
+  table.dataTable:not([data-no-responsive="1"]) tbody td.dataTables_empty::before{display:none}
+  table.dataTable:not([data-no-responsive="1"]) tbody tr:has(td.dataTables_empty){grid-column:1/-1;border-style:dashed}
+}
+
+/* Tablet & phone toolbar */
+@container dt (max-width:1099.98px){
+  .app-table-exports{margin-left:0}
+}
+@container dt (max-width:640px){
+  .app-table-toolbar{padding:.75rem 1rem;gap:.6rem}
+  .app-table-toolbar-left{flex:1 1 100%;flex-direction:column;align-items:stretch}
+  .app-table-filter-toggle{display:inline-flex;align-items:center;justify-content:center;width:100%}
+  .app-table-filters{display:none;flex-direction:column;align-items:stretch;padding:.25rem 0}
+  .app-table-toolbar.is-filters-open .app-table-filters{display:flex}
+  .app-table-filter,.app-table-filter-select{width:100%}
+  .app-table-exports{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.35rem;width:100%}
+  .app-table-export-button{flex-direction:column;gap:.15rem;padding:.4rem .2rem;font-size:.68rem;min-height:48px}
+  .app-table-export-button svg.lucide{width:16px;height:16px;margin:0}
+  .app-table-footer{flex-wrap:nowrap;align-items:center;padding:.85rem 1rem}   /* rows + info left · pages right */
+  .app-table-meta{flex-direction:column;align-items:flex-start;gap:.35rem;min-width:0}
+  .app-table-pagination{justify-content:flex-end;flex-wrap:nowrap;margin-left:auto}
+  table.dataTable:not([data-no-responsive="1"]) tbody{padding:.75rem;gap:.7rem}
+}
+@container dt (max-width:300px){
+  .app-table-export-button span{display:none}
+  .app-table-export-button{min-height:40px}
+  .app-table-meta{flex-direction:column;align-items:flex-start;gap:.35rem}
+}
+
+/* Row action labels: hidden in the table, shown on cards */
+.btn-icon .btn-label{display:none}
+@container dt (max-width:1099.98px){
+  .md-row-actions .btn-icon{width:auto;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;padding:0 .6rem;height:36px;font-size:.8rem}
+  .md-row-actions .btn-icon .btn-label{display:inline}
+}
+
+.md-cell-v{min-width:0}
+@container dt (max-width:1099.98px){
+  table.dataTable:not([data-no-responsive="1"]) tbody td .md-cell-v{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:.15rem}
+  table.dataTable:not([data-no-responsive="1"]) tbody td .md-cell-v > .small,
+  table.dataTable:not([data-no-responsive="1"]) tbody td .md-cell-v > .text-muted{font-size:.74rem}
+}
+/* List search inside a card header: full width on small cards */
+@media (max-width:575.98px){ .md-card-head .md-search{flex:1 1 100%!important;max-width:none!important} }
+.pill-violet{background:color-mix(in srgb,var(--tone-violet) 12%,var(--md-surface));color:var(--tone-violet)}
+.pill-amber{background:var(--md-warning-soft);color:var(--md-warning)}
+
+/* ---------------------------------------------------------------------
+   Empty list — one quiet message, never a tinted or hoverable "row"
+   --------------------------------------------------------------------- */
+table.dataTable tbody tr:has(> td.dataTables_empty) > td,
+table.dataTable tbody tr:has(> td.dataTables_empty):hover > td{background:transparent!important;box-shadow:none!important;cursor:default}
+table.dataTable td.dataTables_empty{padding:2.25rem 1rem!important}
+table.dataTable td.dataTables_empty .kit-empty{display:flex;flex-direction:column;align-items:center;gap:.45rem;color:var(--md-muted);font-size:.88rem}
+table.dataTable td.dataTables_empty .kit-empty svg{width:30px;height:30px;opacity:.55}
+@container dt (max-width:1099.98px){
+  table.dataTable:not([data-no-responsive="1"]) tbody tr:has(> td.dataTables_empty){grid-column:1/-1;border:0;box-shadow:none;background:transparent}
+  table.dataTable:not([data-no-responsive="1"]) tbody tr:has(> td.dataTables_empty) > td{display:block;text-align:center;background:transparent!important}
+  table.dataTable:not([data-no-responsive="1"]) tbody tr:has(> td.dataTables_empty) > td::before{display:none}
+}
+
+/* ---------------------------------------------------------------------
+   One toolbar row: search · filters · reset ............ exports
+   --------------------------------------------------------------------- */
+.app-table-toolbar-left{flex-wrap:wrap}
+.app-table-toolbar .md-search{flex:0 1 260px;width:260px;max-width:100%;margin:0}
+.app-table-filters{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.app-table-filter{display:flex;align-items:center;margin:0}
+.app-table-filter .app-table-filter-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}   /* placeholder shows the name */
+.app-table-filter .global-select{width:175px}
+.app-table-filter .global-select-input{font-size:.85rem}
+.app-table-filter.is-set .global-select-control{border-color:var(--md-primary);box-shadow:0 0 0 2px var(--md-primary-soft);border-radius:8px}
+.app-table-length .global-select{width:78px}
+.app-table-length .global-select-input{height:32px;font-size:.82rem}
+@container dt (max-width:640px){
+  .app-table-toolbar .md-search{flex:0 0 auto;width:100%;max-width:none}
+  .app-table-filters{display:none}                                   /* behind the Filters button on phones */
+  .app-table-toolbar.is-filters-open .app-table-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}   /* two per row */
+  .app-table-filter,.app-table-filter .global-select{width:100%}
+  .app-table-filters .app-table-reset{grid-column:1/-1}
+}
+
+/* ---------------------------------------------------------------------
+   Stat cards above every list (Total · Active · Inactive)
+   --------------------------------------------------------------------- */
+.kit-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.85rem;margin-bottom:1rem}
+.kit-stat{display:flex;align-items:center;gap:.85rem;padding:.9rem 1rem;background:var(--md-surface);border:1px solid var(--md-border);border-radius:12px;
+  text-align:left;color:var(--md-text);transition:border-color var(--md-ease),box-shadow var(--md-ease);width:100%}
+button.kit-stat:hover{border-color:color-mix(in srgb,var(--tone) 45%,var(--md-border))}
+.kit-stat .ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;
+  background:color-mix(in srgb,var(--tone) 13%,var(--md-surface));color:var(--tone)}
+.kit-stat .ic svg{width:20px;height:20px}
+.kit-stat .val{font-size:1.35rem;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.kit-stat .lbl{font-size:.78rem;color:var(--md-muted);font-weight:500}
+.kit-stat.total{--tone:var(--md-accent)} .kit-stat.active{--tone:var(--md-success)} .kit-stat.inactive{--tone:var(--md-danger)}
+@media (max-width:575.98px){
+  .kit-stats{gap:.5rem}
+  .kit-stat{flex-direction:column;align-items:flex-start;gap:.4rem;padding:.7rem}
+  .kit-stat .ic{width:32px;height:32px}
+  .kit-stat .val{font-size:1.15rem}
+}
+
+/* ---------------------------------------------------------------------
+   Drag to reorder (lists with an Order column) — hold a row and move it.
+   No handle: mouse = press and drag, touch = press and hold ~0.4 s, then drag.
+   --------------------------------------------------------------------- */
+table.dataTable.kit-reorderable tbody tr:not(:has(> td.dataTables_empty)){cursor:grab}
+table.dataTable tbody tr.kit-dragging > td{background:var(--md-primary-soft)!important;opacity:.9}
+table.dataTable tbody tr.kit-dragging{box-shadow:0 10px 24px -10px rgba(16,40,52,.35);position:relative;z-index:3}
+body.kit-drag-active,body.kit-drag-active *{cursor:grabbing!important;user-select:none}
+
+/* Search box: same border, height and radius as the filter selects */
+.app-table-toolbar .md-search input{height:var(--md-control-h);min-height:0;padding-top:0;padding-bottom:0;line-height:1;background:var(--md-surface);border:1px solid var(--md-border);border-radius:8px;font-size:.85rem;box-shadow:none}
+.app-table-toolbar .md-search input:focus{border-color:var(--md-primary);box-shadow:0 0 0 3px var(--md-primary-soft)}
+
+/* Search box and selects: exactly the same height */
+.app-table-toolbar .global-select-input{height:var(--md-control-h);min-height:0}
+
+/* Phones: no "Showing 1 to 10 of 50 entries" — just rows + pages */
+@container dt (max-width:640px){
+  .app-table-info{display:none}
+  .app-table-meta{flex-direction:row;align-items:center}
+}
+/* Phone cards: a cell without a column title (e.g. a Permissions button) has no label — the button sits on the right */
+@container dt (max-width:1099.98px){
+  table.dataTable:not([data-no-responsive="1"]) tbody td[data-label=""]{justify-content:flex-end}
+  table.dataTable:not([data-no-responsive="1"]) tbody td[data-label=""]::before{display:none}
+}
